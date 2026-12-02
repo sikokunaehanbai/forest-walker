@@ -30,15 +30,34 @@ jobs:
           npm install
           npx cap add android
           python3 patch_android.py
+      - name: Ask for location permission at launch
+        working-directory: android-app/android/app/src/main/java/com/sikokunaehanbai/forestwalker
+        run: |
+          python3 - <<'PY'
+          p = "MainActivity.java"
+          s = open(p, encoding="utf-8").read()
+          add = "super.onCreate(savedInstanceState);\n    if (android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 1001);"
+          assert s.count("super.onCreate(savedInstanceState);") == 1
+          open(p, "w", encoding="utf-8").write(s.replace("super.onCreate(savedInstanceState);", add, 1))
+          PY
+      - name: Check permissions in manifest
+        run: |
+          grep ACCESS_FINE_LOCATION android-app/android/app/src/main/AndroidManifest.xml
+          grep CAMERA android-app/android/app/src/main/AndroidManifest.xml
       - name: Build APK
         working-directory: android-app/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+      - name: Rename APK
+        run: cp android-app/android/app/build/outputs/apk/debug/app-debug.apk forest-walker.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forest-walker-apk
+          path: forest-walker.apk
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android-app/android/app/build/outputs/apk/debug/app-debug.apk フォレストウォーカー.apk
           gh release delete apk-latest -y --cleanup-tag || true
-          gh release create apk-latest フォレストウォーカー.apk --title "フォレストウォーカー Android版" --notes "スマホで開いてインストールしてください。"
+          gh release create apk-latest forest-walker.apk --title "フォレストウォーカー Android版" --notes "スマホで forest-walker.apk を開いてインストールしてください。"
