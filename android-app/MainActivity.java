@@ -1,16 +1,21 @@
 package com.sikokunaehanbai.forestwalker;
 
+import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Parcelable;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.JavascriptInterface;
 import com.getcapacitor.BridgeActivity;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -31,6 +36,37 @@ public class MainActivity extends BridgeActivity {
         String s = pending.toString();
         pending = new JSONArray();
         return s;
+      }
+    }
+
+    /** KMLを「ダウンロード」フォルダへ保存し、LINE・ドライブ・メールなどへ送る画面を出す */
+    @JavascriptInterface
+    public boolean saveKml(String name, String text) {
+      try {
+        if (Build.VERSION.SDK_INT < 29) return false;
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.google-earth.kml+xml");
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        final Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+        if (uri == null) return false;
+        try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+          if (os == null) return false;
+          os.write(text.getBytes("UTF-8"));
+        }
+        final String title = name;
+        runOnUiThread(() -> {
+          try {
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("application/vnd.google-earth.kml+xml");
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, title));
+          } catch (Exception e) { /* 送る画面が出せなくても、保存はできている */ }
+        });
+        return true;
+      } catch (Exception e) {
+        return false;
       }
     }
   }

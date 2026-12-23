@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.24";
+const VERSION = "v0.25";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -196,6 +196,9 @@ async function saveParcelKml(p, ctr, place, geom, code) {
     "</description><Style><LineStyle><color>ff2020e0</color><width>3</width></LineStyle><PolyStyle><color>332020e0</color></PolyStyle></Style>" + shape + "</Placemark></Document></kml>";
   const fname = (name.replace(/[\\/:*?"<>|\s]+/g, "_") || "fude") + ".kml";
   const file = new File([text], fname, { type: "application/vnd.google-earth.kml+xml" });
+  if (window.FWNative && typeof FWNative.saveKml === "function") {   // アプリ版(新しい版): ダウンロードに保存して、送る画面を出す
+    try { if (FWNative.saveKml(fname, text)) { setStatus("KMLを「ダウンロード」フォルダに保存しました(" + fname + ")", 5000); return; } } catch (e) {}
+  }
   const inApk = !!window.Capacitor;   // アプリ版(APK)はファイルの保存・共有ができないので、文字を渡す画面を出す
   if (!inApk) {
     try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
