@@ -196,9 +196,21 @@ async function saveParcelKml(p, ctr, place, geom, code) {
     "</description><Style><LineStyle><color>ff2020e0</color><width>3</width></LineStyle><PolyStyle><color>332020e0</color></PolyStyle></Style>" + shape + "</Placemark></Document></kml>";
   const fname = (name.replace(/[\\/:*?"<>|\s]+/g, "_") || "fude") + ".kml";
   const file = new File([text], fname, { type: "application/vnd.google-earth.kml+xml" });
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-  try { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = fname; document.body.append(a); a.click(); a.remove(); setStatus("KMLを保存しました(" + fname + ")", 3500); return; } catch (e) {}
-  if (await copyText(text, null)) { setStatus("KMLの内容をコピーしました", 3000); return; }
+  const inApk = !!window.Capacitor;   // アプリ版(APK)はファイルの保存・共有ができないので、文字を渡す画面を出す
+  if (!inApk) {
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    try { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = fname; document.body.append(a); a.click(); a.remove(); setStatus("KMLを保存しました(ダウンロードフォルダ: " + fname + ")", 5000); return; } catch (e) {}
+  }
+  setStatus("", 0);
+  openDlg(`<h3>KMLができました</h3><div class="note">「${esc(name)}」の境界のKMLです。「コピー」を押して、LINEやメールなどに貼り付けて送れます。パソコンでは、貼り付けたものを「${esc(fname)}」という名前で保存すると、Googleアースで開けます。</div>
+    <textarea style="min-height:140px" id="kmlTx" readonly>${esc(text)}</textarea>
+    <div class="act"><button class="alt" id="kmlCp">コピー</button>${navigator.share ? '<button class="alt" id="kmlSh">送る</button>' : ""}<button id="kmlCl">閉じる</button></div>`);
+  $("kmlCp").onclick = async () => {
+    let ok = await copyText(text, $("kmlCp"));
+    if (!ok) { const t = $("kmlTx"); t.focus(); t.select(); try { ok = document.execCommand("copy"); } catch (e) {} if (ok) setStatus("コピーしました", 2000); else setStatus("枠の中の文字を、長押しして全部選んでコピーしてください", 4000); }
+  };
+  if ($("kmlSh")) $("kmlSh").onclick = async () => { try { await navigator.share({ title: name, text }); } catch (e) {} };
+  $("kmlCl").onclick = closeDlg;
 }
 function closeSheet() { $("sheet").classList.add("hidden"); sel = null; applySel(); }
 $("sheetClose").onclick = closeSheet;
