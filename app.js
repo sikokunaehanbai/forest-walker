@@ -94,7 +94,7 @@ function dist(a, b) {
 function fmtDist(m) { return m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(2) + " km"; }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
-function showParcel(f) { showParcelInfo(f.properties, geomCenter(f.geometry), String(f.source || "").replace(/^s-/, "")); }
+function showParcel(f) { showParcelInfo(f.properties, geomCenter(f.geometry), String(f.source || "").replace(/^s-/, ""), f.geometry); }
 function fmtArea(m) {
   if (!m) return "1 ㎡未満";
   const t = Math.round(m).toLocaleString("ja-JP") + " ㎡";
@@ -115,7 +115,7 @@ async function showArea(code, p, ctr, tok) {
   } catch (e) { txt = "不明(通信できません)"; }
   if (tok === areaTok && $("pArea")) { $("pArea").textContent = txt; const n = $("pAreaNote"); if (n && txt.indexOf("不明") !== 0) n.classList.remove("hidden"); }
 }
-function showParcelInfo(p, ctr, code) {
+function showParcelInfo(p, ctr, code, geom) {
   sel = { o: p.o || "", k: p.k || "", c: p.c || "" };
   applySel();
   const place = [p.o, p.d, p.k].filter(Boolean).join(" ");
@@ -129,11 +129,76 @@ function showParcelInfo(p, ctr, code) {
   rows += `<b>座標</b><span>${ctr[1].toFixed(6)}, ${ctr[0].toFixed(6)}</span></div>`;
   $("sheetBody").innerHTML = `<h2>${esc(place)} ${esc(p.c || "")}</h2><div class="sub">筆の情報</div>${rows}
     ${code ? '<div class="note hidden" id="pAreaNote">面積は、地図の図形から計算した参考値です。登記簿の面積とは異なることがあります。</div>' : ""}
-    <div class="act"><button class="alt" id="actMemo">この筆にメモ</button><button id="actCopy">地番をコピー</button></div>`;
+    <div class="act"><button class="alt" id="actMemo">この筆にメモ</button><button id="actCopy">地番をコピー</button></div>
+    <div class="act"><button class="alt" id="actKml">KMLで保存</button></div>`;
   $("sheet").classList.remove("hidden");
   $("actMemo").onclick = () => memoDialog(ctr[0], ctr[1], null, place + " " + (p.c || "") + "\n");
   $("actCopy").onclick = () => copyText(place + " " + (p.c || ""), $("actCopy"));
+  $("actKml").onclick = () => saveParcelKml(p, ctr, place, geom, code);
   if (code) showArea(code, p, ctr, ++areaTok);
+}
+
+/* ---------- 筆をKMLで保存 ---------- */
+function parcelPieces(p, code) {
+  const f = ["all", ["==", ["coalesce", ["get", "c"], ""], p.c || ""], ["==", ["coalesce", ["get", "o"], ""], p.o || ""],
+    ["==", ["coalesce", ["get", "k"], ""], p.k || ""], ["==", ["coalesce", ["get", "d"], ""], p.d || ""]];
+  const out = [];
+  for (const q of map.querySourceFeatures("s-" + code, { sourceLayer: "fude", filter: f })) {
+    const g = q.geometry;
+    if (g.type === "Polygon") out.push(g.coordinates); else if (g.type === "MultiPolygon") g.coordinates.forEach(c => out.push(c));
+  }
+  return out;
+}
+function piecesBox(ps) {
+  let w = 180, s = 90, e = -180, n = -90;
+  for (const pg of ps) for (const r of pg) for (const q of r) { if (q[0] < w) w = q[0]; if (q[0] > e) e = q[0]; if (q[1] < s) s = q[1]; if (q[1] > n) n = q[1]; }
+  return [[w, s], [e, n]];
+}
+// 地図のタイルは境目で図形が切れているので、全部の断片を集めて1つにつなぐ
+async function parcelGeom(p, ctr, code, geom) {
+  try {
+    if (!code || !window.polygonClipping) throw 0;
+    let ps = parcelPieces(p, code);
+    if (!ps.length) throw 0;
+    const box = piecesBox(ps), cv = map.getCanvas();
+    const inside = box.concat([[box[0][0], box[1][1]], [box[1][0], box[0][1]]]).every(c => {
+      const pt = map.project(c); return pt.x > 5 && pt.y > 5 && pt.x < cv.clientWidth - 5 && pt.y < cv.clientHeight - 5;
+    });
+    if (map.getZoom() < 15 || !inside) {
+      const st = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
+      const cam = map.cameraForBounds(box, { padding: 30 });
+      map.jumpTo({ center: cam ? cam.center : ctr, zoom: Math.min(cam ? cam.zoom : 16, 16.5), bearing: 0, pitch: 0 });
+      await new Promise(res => { const t = setTimeout(res, 6000); map.once("idle", () => { clearTimeout(t); res(); }); });
+      const ps2 = parcelPieces(p, code);
+      map.jumpTo(st);
+      if (ps2.length) ps = ps2;
+    }
+    const u = polygonClipping.union(ps[0], ...ps.slice(1));
+    if (u && u.length) return { type: "MultiPolygon", coordinates: u };
+  } catch (e) {}
+  if (geom && (geom.type === "Polygon" || geom.type === "MultiPolygon")) return geom;
+  return null;
+}
+async function saveParcelKml(p, ctr, place, geom, code) {
+  setStatus("筆の形を集めています…", 8000);
+  const g = await parcelGeom(p, ctr, code, geom);
+  if (!g) { setStatus("筆の形が取り出せませんでした。もう一度、筆を直接タッチしてから押してください", 4500); return; }
+  const x = s => String(s).replace(/[<>&]/g, "");
+  const ring = r => r.map(q => q[0] + "," + q[1] + ",0").join(" ");
+  const poly = pg => "<Polygon><outerBoundaryIs><LinearRing><coordinates>" + ring(pg[0]) + "</coordinates></LinearRing></outerBoundaryIs>" +
+    pg.slice(1).map(h => "<innerBoundaryIs><LinearRing><coordinates>" + ring(h) + "</coordinates></LinearRing></innerBoundaryIs>").join("") + "</Polygon>";
+  const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+  const shape = polys.length === 1 ? poly(polys[0]) : "<MultiGeometry>" + polys.map(poly).join("") + "</MultiGeometry>";
+  const name = (place + " " + (p.c || "")).trim();
+  const ar = $("pArea") ? $("pArea").textContent : "";
+  const desc = "地番: " + name + (ar && ar.indexOf("不明") !== 0 && ar.indexOf("計算") !== 0 ? "\n面積(参考値): " + ar : "");
+  const text = '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>' + x(name) + "</name><description>" + x(desc) +
+    "</description><Style><LineStyle><color>ff2020e0</color><width>3</width></LineStyle><PolyStyle><color>332020e0</color></PolyStyle></Style>" + shape + "</Placemark></Document></kml>";
+  const fname = (name.replace(/[\\/:*?"<>|\s]+/g, "_") || "fude") + ".kml";
+  const file = new File([text], fname, { type: "application/vnd.google-earth.kml+xml" });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  try { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = fname; document.body.append(a); a.click(); a.remove(); setStatus("KMLを保存しました(" + fname + ")", 3500); return; } catch (e) {}
+  if (await copyText(text, null)) { setStatus("KMLの内容をコピーしました", 3000); return; }
 }
 function closeSheet() { $("sheet").classList.add("hidden"); sel = null; applySel(); }
 $("sheetClose").onclick = closeSheet;
