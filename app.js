@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.38";
+const VERSION = "v0.39";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -14,7 +14,8 @@ const BASES = {
   std:   { url: GSI + "std/{z}/{x}/{y}.png",           max: 18 },
   photo: { url: GSI + "seamlessphoto/{z}/{x}/{y}.jpg", max: 18 },
   cs:    { url: "https://rinya-ehime.geospatial.jp/tile/rinya/2024/csmap_Ehime/{z}/{x}/{y}.png", max: 18, tms: true, mb: 0.19 },   // 愛媛県 林野 微地形図(CS立体図)
-  ls:    { url: "https://rinya-ehime.geospatial.jp/tile/rinya/2024/ls_standtype_Ehime/{z}/{x}/{y}.png", max: 18, tms: true, mb: 0.19 }   // 愛媛県 林野 レーザー林相図
+  ls:    { url: "https://rinya-ehime.geospatial.jp/tile/rinya/2024/ls_standtype_Ehime/{z}/{x}/{y}.png", max: 18, tms: true, mb: 0.19 },   // 愛媛県 林野 レーザー林相図
+  sp:    { url: "https://rinya-ehime.geospatial.jp/tile/rinya/2024/tree_species_Ehime/{z}/{x}/{y}.png", max: 18, tms: true, mb: 0.03 }   // 愛媛県 樹種界区分図(標準地図の上に重ねる)
 };
 let base = ls.get("fw-base", "std");
 if (!BASES[base]) base = "std";
@@ -23,11 +24,14 @@ let showFude = ls.get("fw-showfude", true);
 let showMemo = ls.get("fw-showmemo", true);
 
 function baseSrc(k) {
-  const att = k === "cs" ? "愛媛県 微地形図(CS立体図)" : k === "ls" ? "愛媛県 レーザー林相図" : "<a href='https://maps.gsi.go.jp/development/ichiran.html' target='_blank'>国土地理院</a>";
+  const att = k === "cs" ? "愛媛県 微地形図(CS立体図)" : k === "ls" ? "愛媛県 レーザー林相図" : k === "sp" ? "愛媛県森林資源データ(2018年計測)" : "<a href='https://maps.gsi.go.jp/development/ichiran.html' target='_blank'>国土地理院</a>";
   return Object.assign({ type: "raster", tiles: [BASES[k].url], tileSize: 256, maxzoom: BASES[k].max, attribution: att }, BASES[k].tms ? { scheme: "tms" } : {});
 }
 // 背景の地図は「いま使っているもの」だけを持つ(切り替えたら古いものは捨ててメモリを空ける)
-const style = { version: 8, sources: { ["b-" + base]: baseSrc(base) }, layers: [{ id: "b-" + base, type: "raster", source: "b-" + base }] };
+// 「樹種」は、下に標準地図を敷いて、色を半分すかして重ねる
+const baseParts = k => k === "sp" ? [["b-sp0", "std", {}], ["b-sp", "sp", { "raster-opacity": 0.6, "raster-resampling": "nearest" }]] : [["b-" + k, k, {}]];
+const style = { version: 8, sources: {}, layers: [] };
+for (const [id, k, paint] of baseParts(base)) { style.sources[id] = baseSrc(k); style.layers.push({ id, type: "raster", source: id, paint }); }
 
 const protocol = new pmtiles.Protocol();
 maplibregl.addProtocol("pmtiles", protocol.tile);
@@ -180,6 +184,51 @@ function showPoint() {   // 筆のない場所の長押し
   $("sheetBody").innerHTML = `<h2>長押しした場所</h2>${goHtml()}<div class="kv">${goRow()}<b>座標</b><span>${goPt[1].toFixed(6)}, ${goPt[0].toFixed(6)}</span></div>`;
   $("sheet").classList.remove("hidden"); goDist();
 }
+/* 樹種の割合: 愛媛県の樹種界区分図(色分けの画像)を、筆の形の中だけ数える */
+const SPECIES = [["スギ", "3,191,0"], ["ヒノキ", "226,64,255"], ["マツ", "0,168,151"], ["ほかの針葉樹", "212,120,0"], ["広葉樹", "0,112,255"],
+  ["タケ", "128,172,255"], ["伐採跡地", "191,175,0"], ["崩壊地", "255,0,0"], ["採石・採土地", "255,255,0"]];
+const SP_NAME = Object.fromEntries(SPECIES.map(s => [s[1], s[0]]));
+async function speciesOf(t) {   // { a: {樹種: ㎡}, part: 画面の外にはみ出した筆 }
+  if (t.sp) return t.sp;
+  const own = () => { let ps = t.code && map.getSource("s-" + t.code) ? parcelPieces(t.p, t.code) : []; if (!ps.length && t.geom) ps = t.geom.type === "Polygon" ? [t.geom.coordinates] : t.geom.type === "MultiPolygon" ? t.geom.coordinates : []; return ps; };
+  let ps = own();
+  if (!ps.length) { await new Promise(r => { const tm = setTimeout(r, 5000); map.once("idle", () => { clearTimeout(tm); r(); }); }); ps = own(); }
+  if (!ps.length) return null;
+  const [[w, s], [e, n]] = piecesBox(ps); let z = 17, x0, x1, y0, y1;
+  for (; ; z--) { x0 = lon2x(w, z); x1 = lon2x(e, z); y0 = lat2y(n, z); y1 = lat2y(s, z); if (z <= 11 || (x1 - x0 + 1) * (y1 - y0 + 1) <= 9) break; }
+  const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256, N = 256 * 2 ** z;
+  const cv = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c.getContext("2d", { willReadFrequently: true }); };
+  const ci = cv(), cm = cv(), jobs = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push((async () => {
+    const r = await fetch(BASES.sp.url.replace("{z}", z).replace("{x}", x).replace("{y}", 2 ** z - 1 - y));
+    if (r.status === 403 || r.status === 404) return;   // 範囲の外は画像がない
+    if (!r.ok) throw new Error("net");
+    ci.drawImage(await createImageBitmap(await r.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" }), (x - x0) * 256, (y - y0) * 256);
+  })());
+  await Promise.all(jobs);
+  const px = q => { const f = q[1] * Math.PI / 180; return [(q[0] + 180) / 360 * N - x0 * 256, (1 - Math.log(Math.tan(f) + 1 / Math.cos(f)) / Math.PI) / 2 * N - y0 * 256]; };
+  for (const pg of ps) { cm.beginPath(); for (const r of pg) { r.forEach((q, i) => { const v = px(q); i ? cm.lineTo(v[0], v[1]) : cm.moveTo(v[0], v[1]); }); cm.closePath(); } cm.fill("evenodd"); }
+  const [cx, cy] = px([(w + e) / 2, (s + n) / 2]); cm.fillRect(Math.floor(cx), Math.floor(cy), 1, 1);   // とても小さい筆でも1点は数える
+  const di = ci.getImageData(0, 0, W, H).data, dm = cm.getImageData(0, 0, W, H).data, u = (40075016.7 * Math.cos((s + n) / 2 * Math.PI / 180) / N) ** 2, o = {}; let sum = 0;
+  for (let i = 3; i < dm.length; i += 4) if (dm[i] > 127) { const k = di[i] > 127 ? SP_NAME[di[i - 3] + "," + di[i - 2] + "," + di[i - 1]] || "その他" : "その他"; o[k] = (o[k] || 0) + u; sum += u; }
+  const m = await areaOf(t), res = { a: o, part: !!m && m > 2000 && sum < m * 0.95 };
+  if (!res.part) t.sp = res;
+  return res;
+}
+function speciesText(rs) {
+  const o = {}; let sum = 0, part = false;
+  for (const r of rs) { if (!r) continue; part = part || r.part; for (const k in r.a) { o[k] = (o[k] || 0) + r.a[k]; sum += r.a[k]; } }
+  if (!sum) return "不明";
+  if (Object.keys(o).every(k => k === "その他")) return "樹種のデータなし";
+  const l = Object.entries(o).map(([k, v]) => [k, Math.round(v / sum * 100)]).filter(v => v[1] > 0).sort((p, q) => q[1] - p[1]);
+  return l.map(v => v[0] + " " + v[1] + "%").join("、") + (part ? "(画面に出ている部分)" : "");
+}
+async function showSpecies(items, tok) {
+  let txt; try { txt = speciesText(await Promise.all(items.map(speciesOf))); } catch (e) { txt = "不明(通信できません)"; }
+  if (tok === areaTok && $("pSp")) $("pSp").textContent = txt;
+}
+const SP_ROW = '<b>樹種の目安</b><span id="pSp">計算中…</span>';
+const SP_NOTE = '<div class="note">樹種は、愛媛県森林資源データ(2018年計測)を加工した目安です。その後の伐採・植林は入っていません。</div>';
 // 長押し: 選択に加える。選択済みの筆なら外す
 function toggleParcel(f) {
   const t = toSel(f), i = sels.findIndex(q => selKey(q) === selKey(t));
@@ -191,9 +240,9 @@ function showSels() {
   if (sels.length === 1) { const t = sels[0]; showParcelInfo(t.p, t.ctr, t.code, t.geom, true); return; }
   applySel();
   $("sheetBody").innerHTML = `<h2>${sels.length}筆を選択中</h2><div class="sub">長押しで追加・取り消し</div>${goHtml()}
-    <div class="kv">${goRow()}<b>合計面積</b><span id="mTotal">計算中…</span></div>
+    <div class="kv">${goRow()}<b>合計面積</b><span id="mTotal">計算中…</span>${SP_ROW}</div>
     <div class="msel">${sels.map((t, i) => `<div class="mrow"><span>${esc(parcelName(t.p))}</span><small id="mA${i}">計算中…</small><button data-i="${i}" aria-label="選択から外す">×</button></div>`).join("")}</div>
-    <div class="note">面積は、地図の図形から計算した参考値です。登記簿の面積とは異なることがあります。</div>
+    <div class="note">面積は、地図の図形から計算した参考値です。登記簿の面積とは異なることがあります。</div>${SP_NOTE}
     <div class="act"><button id="actCopy">地番をコピー</button></div>
     <div class="act"><button class="alt" id="actKml">KMLで保存</button><button class="alt" id="actKmlTx">KMLを転送</button></div>`;
   $("sheet").classList.remove("hidden");
@@ -203,7 +252,7 @@ function showSels() {
   $("actKml").onclick = () => saveParcelKml(items);
   $("actKmlTx").onclick = () => transferParcelKml(items);
   const list = $("sheetBody").querySelector(".msel"); list.scrollTop = list.scrollHeight;
-  showTotal(items, ++areaTok); goDist();
+  showTotal(items, ++areaTok); showSpecies(items, areaTok); goDist();
 }
 function totalText(ms) {
   const ok = ms.filter(m => m !== null), ng = ms.length - ok.length;
@@ -231,11 +280,11 @@ function showParcelInfo(p, ctr, code, geom, keep) {
     rows += `<b>地番</b><span>${esc(p.c || "-")}</span>`;
   }
   if (p.a) rows += `<b>精度区分</b><span>${esc(p.a)}</span>`;
-  if (code) rows += `<b>面積</b><span id="pArea">計算中…</span>`;
+  if (code) rows += `<b>面積</b><span id="pArea">計算中…</span>${SP_ROW}`;
   if (myPos && !goPt) rows += `<b>現在地から</b><span>${fmtDist(dist(myPos, ctr))}</span>`;
   rows += `<b>座標</b><span>${ctr[1].toFixed(6)}, ${ctr[0].toFixed(6)}</span></div>`;
   $("sheetBody").innerHTML = `<h2>${esc(place)} ${esc(p.c || "")}</h2><div class="sub">筆の情報</div>${goHtml()}${rows}
-    ${code ? '<div class="note hidden" id="pAreaNote">面積は、地図の図形から計算した参考値です。登記簿の面積とは異なることがあります。</div>' : ""}
+    ${code ? '<div class="note hidden" id="pAreaNote">面積は、地図の図形から計算した参考値です。登記簿の面積とは異なることがあります。</div>' + SP_NOTE : ""}
     <div class="act"><button class="alt" id="actMemo">この筆にメモ</button><button id="actCopy">地番をコピー</button></div>
     <div class="act"><button class="alt" id="actKml">KMLで保存</button><button class="alt" id="actKmlTx">KMLを転送</button></div>
     <div class="note">別の筆を長押しすると、まとめて選べます。</div>`;
@@ -244,7 +293,7 @@ function showParcelInfo(p, ctr, code, geom, keep) {
   $("actCopy").onclick = () => copyText(place + " " + (p.c || ""), $("actCopy"));
   $("actKml").onclick = () => saveParcelKml([t]);
   $("actKmlTx").onclick = () => transferParcelKml([t]);
-  ++areaTok; if (code) showArea(t, areaTok); goDist();
+  ++areaTok; if (code) { showArea(t, areaTok); showSpecies([t], areaTok); } goDist();
 }
 
 /* ---------- 筆をKMLで保存 ---------- */
@@ -622,13 +671,15 @@ $("menuClose").onclick = () => $("menu").classList.add("hidden");
 function firstNonBase() { const l = map.getStyle().layers.find(x => !x.id.startsWith("b-")); return l ? l.id : undefined; }
 function addBase(k) {
   if (map.getSource("b-" + k)) return;
-  map.addSource("b-" + k, baseSrc(k));
-  map.addLayer({ id: "b-" + k, type: "raster", source: "b-" + k }, firstNonBase());
+  for (const [id, s, paint] of baseParts(k)) {
+    map.addSource(id, baseSrc(s)); map.addLayer({ id, type: "raster", source: id, paint }, firstNonBase());
+  }
 }
-function dropBase(k) { if (map.getLayer("b-" + k)) map.removeLayer("b-" + k); if (map.getSource("b-" + k)) map.removeSource("b-" + k); }
+function dropBase(k) { for (const [id] of baseParts(k)) { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); } }
 function setBase(b) {
   const old = base; base = b; ls.set("fw-base", b);
   document.querySelectorAll("#baseSeg button").forEach(x => x.classList.toggle("on", x.dataset.b === b));
+  $("spLeg").classList.toggle("hidden", b !== "sp");
   if (old === b) return;
   addBase(b);
   const done = () => { if (base !== old) dropBase(old); };   // 新しい地図が描けたら、古い地図を捨てる
@@ -642,6 +693,8 @@ function resetMap() {
 }
 document.querySelectorAll("#baseSeg button").forEach(x => x.onclick = () => setBase(x.dataset.b));
 document.querySelectorAll("#baseSeg button").forEach(x => x.classList.toggle("on", x.dataset.b === base));
+$("spLeg").innerHTML = SPECIES.map(s => `<div><i style="background:rgb(${s[1]})"></i>${s[0]}</div>`).join("");
+$("spLeg").classList.toggle("hidden", base !== "sp");
 $("refreshBtn").onclick = () => { const b = $("refreshBtn"); b.classList.add("spin"); setTimeout(() => b.classList.remove("spin"), 700); resetMap(); };
 $("northBtn").onclick = () => map.easeTo({ bearing: 0, duration: 400 });
 map.on("rotate", () => { $("northIcon").style.transform = "rotate(" + (-map.getBearing()) + "deg)"; });
@@ -713,7 +766,7 @@ $("saveBase").onclick = async () => {
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) f(z, x, y);
   }
   {
-    for (let z = z0; z <= z1; z++) tilesAt(z, 0, (z, x, y) => list.push(cfg.url.replace("{z}", z).replace("{x}", x).replace("{y}", cfg.tms ? 2 ** z - 1 - y : y)));
+    for (const cfg of base === "sp" ? [BASES.sp, BASES.std] : [BASES[base]]) for (let z = z0; z <= z1; z++) tilesAt(z, 0, (z, x, y) => list.push(cfg.url.replace("{z}", z).replace("{x}", x).replace("{y}", cfg.tms ? 2 ** z - 1 - y : y)));
   }
   // 標高(中心の点の標高表示用)のタイルも一緒に保存する
   for (const [layer, zz, optional] of [["dem_png", 14, false], ["dem5a_png", 15, true]]) {

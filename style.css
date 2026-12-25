@@ -120,3 +120,7 @@ body.wide #status{top:calc(10px + env(safe-area-inset-top))}
 .gobox{margin:8px 0 10px}
 .act a{flex:1;padding:13px 6px;border-radius:12px;background:#14301f;color:#fff;font-size:15px;font-weight:600;text-align:center;text-decoration:none}
 .act a.alt{background:#2f8f4e}
+/* 樹種の色の見方 */
+#spLeg{position:fixed;left:10px;top:calc(98px + env(safe-area-inset-top));z-index:4;pointer-events:none;background:rgba(255,255,255,.9);color:#14301f;border-radius:8px;padding:5px 8px;font-size:12px;line-height:1.45;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#spLeg i{display:inline-block;width:13px;height:11px;margin-right:5px;opacity:.7;vertical-align:-1px}
+body.wide #spLeg{display:none}
