@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.37";
+const VERSION = "v0.38";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -153,6 +153,33 @@ async function showArea(t, tok) {
   catch (e) { txt = "不明(通信できません)"; }
   if (tok === areaTok && $("pArea")) { $("pArea").textContent = txt; const n = $("pAreaNote"); if (n && txt.indexOf("不明") !== 0) n.classList.remove("hidden"); }
 }
+/* 長押しした場所: 現在地からの直線距離と、Googleマップ(表示・ナビ) */
+let goPt = null, goMark = null;
+function setGo(pt) {
+  goPt = pt; if (goMark) { goMark.remove(); goMark = null; }
+  if (!pt) return;
+  const el = document.createElement("div"); el.className = "gopin";
+  el.innerHTML = '<svg viewBox="0 0 24 32" width="30" height="40"><path d="M12 1C5.9 1 1 5.9 1 12c0 8 11 19 11 19s11-11 11-19C23 5.9 18.1 1 12 1z" fill="#d61a1a" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>';
+  goMark = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(pt).addTo(map);
+}
+function goHtml() {
+  if (!goPt) return "";
+  const q = goPt[1].toFixed(6) + "," + goPt[0].toFixed(6), u = "https://www.google.com/maps/";
+  return `<div class="act gobox"><a class="alt" target="_blank" rel="noopener" href="${u}dir/?api=1&destination=${q}&travelmode=driving">ここへの経路・ナビ</a><a target="_blank" rel="noopener" href="${u}search/?api=1&query=${q}">Googleマップで表示</a></div>`;
+}
+const goRow = () => goPt ? `<b>ここまで</b><span id="goDist">…</span>` : "";
+function goDist() {
+  const pt = goPt; if (!pt || !$("goDist")) return;
+  const put = me => { if (goPt === pt && $("goDist")) $("goDist").textContent = me ? "直線で " + fmtDist(dist(me, pt)) : "(現在地が分かりません)"; };
+  if (myPos) { put(myPos); return; }
+  if (!navigator.geolocation) { put(null); return; }
+  navigator.geolocation.getCurrentPosition(r => put([r.coords.longitude, r.coords.latitude]), () => put(null), { enableHighAccuracy: true, maximumAge: 60000, timeout: 15000 });
+}
+function showPoint() {   // 筆のない場所の長押し
+  sels = []; applySel(); ++areaTok;
+  $("sheetBody").innerHTML = `<h2>長押しした場所</h2>${goHtml()}<div class="kv">${goRow()}<b>座標</b><span>${goPt[1].toFixed(6)}, ${goPt[0].toFixed(6)}</span></div>`;
+  $("sheet").classList.remove("hidden"); goDist();
+}
 // 長押し: 選択に加える。選択済みの筆なら外す
 function toggleParcel(f) {
   const t = toSel(f), i = sels.findIndex(q => selKey(q) === selKey(t));
@@ -161,10 +188,10 @@ function toggleParcel(f) {
 }
 function showSels() {
   if (!sels.length) { closeSheet(); return; }
-  if (sels.length === 1) { const t = sels[0]; showParcelInfo(t.p, t.ctr, t.code, t.geom); return; }
+  if (sels.length === 1) { const t = sels[0]; showParcelInfo(t.p, t.ctr, t.code, t.geom, true); return; }
   applySel();
-  $("sheetBody").innerHTML = `<h2>${sels.length}筆を選択中</h2><div class="sub">長押しで追加・取り消し</div>
-    <div class="kv"><b>合計面積</b><span id="mTotal">計算中…</span></div>
+  $("sheetBody").innerHTML = `<h2>${sels.length}筆を選択中</h2><div class="sub">長押しで追加・取り消し</div>${goHtml()}
+    <div class="kv">${goRow()}<b>合計面積</b><span id="mTotal">計算中…</span></div>
     <div class="msel">${sels.map((t, i) => `<div class="mrow"><span>${esc(parcelName(t.p))}</span><small id="mA${i}">計算中…</small><button data-i="${i}" aria-label="選択から外す">×</button></div>`).join("")}</div>
     <div class="note">面積は、地図の図形から計算した参考値です。登記簿の面積とは異なることがあります。</div>
     <div class="act"><button id="actCopy">地番をコピー</button></div>
@@ -176,7 +203,7 @@ function showSels() {
   $("actKml").onclick = () => saveParcelKml(items);
   $("actKmlTx").onclick = () => transferParcelKml(items);
   const list = $("sheetBody").querySelector(".msel"); list.scrollTop = list.scrollHeight;
-  showTotal(items, ++areaTok);
+  showTotal(items, ++areaTok); goDist();
 }
 function totalText(ms) {
   const ok = ms.filter(m => m !== null), ng = ms.length - ok.length;
@@ -189,20 +216,25 @@ async function showTotal(items, tok) {
   ms.forEach((m, i) => { $("mA" + i).textContent = m === null ? "不明" : fmtArea(m); });
   $("mTotal").textContent = totalText(ms);
 }
-function showParcelInfo(p, ctr, code, geom) {
+function showParcelInfo(p, ctr, code, geom, keep) {
+  if (!keep) setGo(null);
   const t = { p, ctr, code, geom };
   sels = [t];
   applySel();
   const place = placeOf(p);
-  let rows = `<div class="kv"><b>大字</b><span>${esc(p.o || "-")}</span>`;
-  if (p.d) rows += `<b>丁目</b><span>${esc(p.d)}</span>`;
-  if (p.k) rows += `<b>小字</b><span>${esc(p.k)}</span>`;
-  rows += `<b>地番</b><span>${esc(p.c || "-")}</span>`;
+  let rows = `<div class="kv">`;
+  if (goPt) rows += goRow();   // 長押しのときは、見出しと同じ大字・地番を省いて、地図を広く残す
+  else {
+    rows += `<b>大字</b><span>${esc(p.o || "-")}</span>`;
+    if (p.d) rows += `<b>丁目</b><span>${esc(p.d)}</span>`;
+    if (p.k) rows += `<b>小字</b><span>${esc(p.k)}</span>`;
+    rows += `<b>地番</b><span>${esc(p.c || "-")}</span>`;
+  }
   if (p.a) rows += `<b>精度区分</b><span>${esc(p.a)}</span>`;
   if (code) rows += `<b>面積</b><span id="pArea">計算中…</span>`;
-  if (myPos) rows += `<b>現在地から</b><span>${fmtDist(dist(myPos, ctr))}</span>`;
+  if (myPos && !goPt) rows += `<b>現在地から</b><span>${fmtDist(dist(myPos, ctr))}</span>`;
   rows += `<b>座標</b><span>${ctr[1].toFixed(6)}, ${ctr[0].toFixed(6)}</span></div>`;
-  $("sheetBody").innerHTML = `<h2>${esc(place)} ${esc(p.c || "")}</h2><div class="sub">筆の情報</div>${rows}
+  $("sheetBody").innerHTML = `<h2>${esc(place)} ${esc(p.c || "")}</h2><div class="sub">筆の情報</div>${goHtml()}${rows}
     ${code ? '<div class="note hidden" id="pAreaNote">面積は、地図の図形から計算した参考値です。登記簿の面積とは異なることがあります。</div>' : ""}
     <div class="act"><button class="alt" id="actMemo">この筆にメモ</button><button id="actCopy">地番をコピー</button></div>
     <div class="act"><button class="alt" id="actKml">KMLで保存</button><button class="alt" id="actKmlTx">KMLを転送</button></div>
@@ -212,7 +244,7 @@ function showParcelInfo(p, ctr, code, geom) {
   $("actCopy").onclick = () => copyText(place + " " + (p.c || ""), $("actCopy"));
   $("actKml").onclick = () => saveParcelKml([t]);
   $("actKmlTx").onclick = () => transferParcelKml([t]);
-  ++areaTok; if (code) showArea(t, areaTok);
+  ++areaTok; if (code) showArea(t, areaTok); goDist();
 }
 
 /* ---------- 筆をKMLで保存 ---------- */
@@ -345,7 +377,7 @@ async function sendKmlToLine(k) {
   $("kmlOpen").onclick = () => { location.href = "https://line.me/R/nv/chat"; };
   $("kmlCl").onclick = closeDlg;
 }
-function closeSheet() { $("sheet").classList.add("hidden"); sels = []; applySel(); }
+function closeSheet() { $("sheet").classList.add("hidden"); setGo(null); sels = []; applySel(); }
 $("sheetClose").onclick = closeSheet;
 
 /* 長押し(指・マウスとも0.5秒)で、筆を選択に加える */
@@ -361,12 +393,12 @@ let lpFired = false;
     tm = setTimeout(() => {
       tm = null;
       if (kmlBusy || (window.FWMeasure && FWMeasure.on())) return;
-      const lay = fillLayerIds().filter(i => map.getLayer(i)); if (!lay.length) return;
-      const r = map.getCanvas().getBoundingClientRect(), fs = map.queryRenderedFeatures([x0 - r.left, y0 - r.top], { layers: lay });
-      if (!fs.length) return;
+      const lay = fillLayerIds().filter(i => map.getLayer(i)), r = map.getCanvas().getBoundingClientRect(), q = [x0 - r.left, y0 - r.top];
+      const fs = lay.length ? map.queryRenderedFeatures(q, { layers: lay }) : [], ll = map.unproject(q);
       lpFired = true;
       try { navigator.vibrate && navigator.vibrate(30); } catch (err) {}
-      toggleParcel(fs[0]);
+      setGo([ll.lng, ll.lat]);
+      if (fs.length) toggleParcel(fs[0]); else showPoint();
     }, 500);
   }, true);
   window.addEventListener("pointermove", e => { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); }, true);

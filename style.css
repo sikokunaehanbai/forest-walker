@@ -115,3 +115,8 @@ body.wide #uiBtn svg{transform:scaleX(-1)}
 body.wide #top,body.wide #fabs,body.wide #hud{display:none}
 body.wide #status{top:calc(10px + env(safe-area-inset-top))}
 @media (max-height:560px){#fabs{display:grid;grid-template-columns:56px 56px}#uiBtn{right:138px}}
+/* 長押しした場所(経路・Googleマップ) */
+.gopin{pointer-events:none;z-index:4;line-height:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.gobox{margin:8px 0 10px}
+.act a{flex:1;padding:13px 6px;border-radius:12px;background:#14301f;color:#fff;font-size:15px;font-weight:600;text-align:center;text-decoration:none}
+.act a.alt{background:#2f8f4e}
