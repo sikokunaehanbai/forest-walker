@@ -64,9 +64,22 @@
   }
   function hide() { for (const l of LAY) if (map.getLayer(l)) map.removeLayer(l); if (map.getSource("rindo")) map.removeSource("rindo"); }
   function clear() { if (selId < 0) return; selId = -1; if (map.getLayer("rindo-sel")) map.setFilter("rindo-sel", ["==", ["get", "i"], -1]); }
+  const near = pt => on && map.getLayer("rindo-line") ? map.queryRenderedFeatures([[pt.x - 10, pt.y - 10], [pt.x + 10, pt.y + 10]], { layers: ["rindo-line"] }) : [];
+  /* パソコン: 線に近づいたら矢印にする(押すと情報が出る範囲と同じ) */
+  let arrow = false, moveAt = null;
+  function point(v) {
+    const s = map.getCanvas().style;
+    if (v && !arrow && s.cursor === "") { s.cursor = "default"; arrow = true; }
+    else if (!v && arrow) { if (s.cursor === "default") s.cursor = ""; arrow = false; }
+  }
+  map.on("mousemove", e => {
+    if (e.originalEvent.buttons || (window.FWMeasure && FWMeasure.on())) { point(false); return; }
+    if (!moveAt) requestAnimationFrame(() => { const p = moveAt; moveAt = null; if (!(window.FWMeasure && FWMeasure.on())) point(near(p).length > 0); });
+    moveAt = e.point;
+  });
+  map.on("mouseout", () => point(false)); map.on("dragstart", () => point(false));
   function hit(pt) {   // 林道の線の近く(指1本ぶん)を押したら、林道の情報を出す
-    if (!on || !map.getLayer("rindo-line")) return false;
-    const fs = map.queryRenderedFeatures([[pt.x - 10, pt.y - 10], [pt.x + 10, pt.y + 10]], { layers: ["rindo-line"] });
+    const fs = near(pt);
     if (!fs.length) return false;
     const p = fs[0].properties; closeSheet();
     selId = p.i; map.setFilter("rindo-sel", ["==", ["get", "i"], p.i]);
@@ -87,7 +100,7 @@
 
   /* ---- メニュー ---- */
   function turn(v) {   // 表示・非表示(メニューのチェックと、地図の右のボタンの両方から使う)
-    on = v; ls.set("fw-rindo-on", on); if (!on && selId >= 0) { clear(); closeSheet(); } show(); render();
+    on = v; ls.set("fw-rindo-on", on); if (!on) point(false); if (!on && selId >= 0) { clear(); closeSheet(); } show(); render();
     if (on && !ready) setStatus("林道の利用確認が必要です。電波のある場所で、アプリを開いてください", 5000);
     else setStatus(on ? "林道を表示しました" : "林道を隠しました", 1800);
   }
