@@ -108,4 +108,10 @@ button{font:inherit;cursor:pointer}
 @media (max-width:384px){#title{font-size:14px;padding:0 10px;white-space:nowrap}}
 @media (max-width:344px){#title{font-size:12px;padding:0 8px}#titleVer{margin-left:4px;font-size:10px}}
 #ver{-webkit-user-select:none;user-select:none;padding:10px 0}
-.rl{pointer-events:none;background:rgba(255,255,255,.93);border:1.5px solid #0b57d0;border-radius:5px;padding:2px 5px;font-size:12.5px;line-height:1.1;font-weight:700;color:#0b3f9e;white-space:nowrap}
+/* 地図を広く見る: 矢印でボタン類を隠す・出す */
+#uiBtn{position:fixed;right:72px;bottom:calc(34px + env(safe-area-inset-bottom));width:44px;height:56px;border:0;border-radius:12px;background:rgba(20,48,31,.85);color:#fff;z-index:5;padding:0;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.4);touch-action:manipulation}
+body.wide #uiBtn{right:0;border-radius:12px 0 0 12px;opacity:.8}
+body.wide #uiBtn svg{transform:scaleX(-1)}
+body.wide #top,body.wide #fabs,body.wide #hud{display:none}
+body.wide #status{top:calc(10px + env(safe-area-inset-top))}
+@media (max-height:560px){#fabs{display:grid;grid-template-columns:56px 56px}#uiBtn{right:138px}}

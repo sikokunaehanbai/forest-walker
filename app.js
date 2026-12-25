@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.34";
+const VERSION = "v0.35";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -817,3 +817,9 @@ map.on("moveend", () => {
 });
 map.on("sourcedata", e => { if (e.sourceId && e.sourceId.startsWith("s-") && e.isSourceLoaded === false && map.getZoom() >= 13 && !navigator.onLine) setStatus("オフライン", 1500); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* 矢印ボタン: 上の帯・オレンジのボタン・標高と縮尺を隠して、地図を広く見る */
+$("uiBtn").onclick = () => {
+  const w = document.body.classList.toggle("wide");
+  $("uiBtn").setAttribute("aria-label", w ? "ボタンを出す" : "ボタンを隠す");
+};

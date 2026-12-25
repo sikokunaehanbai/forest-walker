@@ -60,44 +60,9 @@
         map.addLayer({ id: "rindo-sel", type: "line", source: "rindo", filter: ["==", ["get", "i"], -1], layout: join, paint: { "line-color": "#ffd400", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 2, 13, 5, 17, 9] } }, before);
       }
       for (const l of LAY) map.setLayoutProperty(l, "visibility", on ? "visible" : "none");
-      names(true);
     } catch (e) { setTimeout(show, 500); }
   }
-  /* 路線名(少し拡大すると、画面に見えている部分の中ほどに出す) */
-  let marks = [], nkey = "";
-  function names(force) {
-    const z = map.getZoom(), c = map.getCenter(), key = [on, !!geo, z.toFixed(2), Math.round(map.getBearing()), Math.round(map.getPitch()), c.lng.toFixed(5), c.lat.toFixed(5)].join();
-    if (key === nkey && !force) return;
-    nkey = key; marks.forEach(m => m.remove()); marks = [];
-    if (!on || !geo || z < 12) return;
-    const cv = map.getCanvas(), W = cv.clientWidth, H = cv.clientHeight, b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth(), cand = [];
-    for (const f of geo.features) {
-      const nm = f.properties.n; if (!nm) continue;
-      if (!f.bb) { let q = [180, 90, -180, -90]; for (const l of f.geometry.coordinates) for (const p of l) q = [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])]; f.bb = q; }
-      if (f.bb[0] > e || f.bb[2] < w || f.bb[1] > n || f.bb[3] < s) continue;
-      let run = [], best = [];
-      for (const l of f.geometry.coordinates) { for (const p of l) { if (p[0] > w && p[0] < e && p[1] > s && p[1] < n) run.push(p); else { if (run.length > best.length) best = run; run = []; } } if (run.length > best.length) best = run; run = []; }
-      if (!best.length) continue;
-      cand.push({ nm, best, hw: 6.5 * nm.length + 10, k: best.length });
-    }
-    cand.sort((u, v) => v.k - u.k);   // 長く見えている林道から
-    const put = [];
-    for (const c of cand) {
-      if (put.length >= 50) break;
-      let ll = null;   // 中ほどがほかの名前と重なるときは、線の別の位置を試す
-      for (const r of [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92]) {
-        const t = c.best[Math.floor((c.best.length - 1) * r)], pt = map.project(t);
-        if (pt.x < c.hw || pt.x > W - c.hw || pt.y < 12 || pt.y > H - 12) continue;
-        if (put.some(q => Math.abs(q.x - pt.x) < q.hw + c.hw && Math.abs(q.y - pt.y) < 24)) continue;
-        ll = t; put.push({ x: pt.x, y: pt.y, hw: c.hw }); break;
-      }
-      if (!ll) continue;
-      const el = document.createElement("div"); el.className = "rl"; el.textContent = c.nm;
-      marks.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(ll).addTo(map));
-    }
-  }
-  map.on("moveend", () => names()); map.on("idle", () => names());
-  function hide() { names(true); for (const l of LAY) if (map.getLayer(l)) map.removeLayer(l); if (map.getSource("rindo")) map.removeSource("rindo"); }
+  function hide() { for (const l of LAY) if (map.getLayer(l)) map.removeLayer(l); if (map.getSource("rindo")) map.removeSource("rindo"); }
   function clear() { if (selId < 0) return; selId = -1; if (map.getLayer("rindo-sel")) map.setFilter("rindo-sel", ["==", ["get", "i"], -1]); }
   function hit(pt) {   // 林道の線の近く(指1本ぶん)を押したら、林道の情報を出す
     if (!on || !map.getLayer("rindo-line")) return false;
@@ -107,7 +72,7 @@
     selId = p.i; map.setFilter("rindo-sel", ["==", ["get", "i"], p.i]);
     const wd = w => esc(w) + (/^[\d.～~\- ]+$/.test(w) ? " m" : "");
     const row = (k, v) => v ? `<b>${k}</b><span>${v}</span>` : "";
-    $("sheetBody").innerHTML = `<h2>${esc(p.n || "(路線名なし)")}</h2><div class="sub">林道の情報</div><div class="kv">` +
+    $("sheetBody").innerHTML = `<div class="sub">林道名</div><h2>${esc(p.n || "(名前の登録なし)")}</h2><div class="kv">` +
       row("位置", esc(p.p)) + row("種類", esc(p.k)) + row("全幅員", p.w && wd(p.w)) + row("車道幅員", p.w2 && wd(p.w2)) +
       row("延長", p.l ? Math.round(p.l).toLocaleString("ja-JP") + " m" : "") + row("管理主体", esc(p.m)) + row("路線番号", esc(p.no)) + row("備考", esc(p.b)) +
       `</div><div class="note">愛媛県提供の参考データです。実際の位置とずれることがあります。土地の権利などの証明には使えません。第三者へ渡さないでください。</div>
@@ -121,13 +86,20 @@
   }
 
   /* ---- メニュー ---- */
+  function turn(v) {   // 表示・非表示(メニューのチェックと、地図の右のボタンの両方から使う)
+    on = v; ls.set("fw-rindo-on", on); if (!on && selId >= 0) { clear(); closeSheet(); } show(); render();
+    if (on && !ready) setStatus("林道の利用確認が必要です。電波のある場所で、アプリを開いてください", 5000);
+    else setStatus(on ? "林道を表示しました" : "林道を隠しました", 1800);
+  }
+  $("rdBtn").onclick = () => turn(!on);
   function render() {
     if (st) {
-      box.innerHTML = `<label class="row"><input type="checkbox" id="chkRindo"> 林道を表示</label><p class="note">${esc(st.name)}さんとして利用中です。青い線を押すと、路線名や幅員が出ます。</p><button class="wide" id="rdDel">この端末から林道データを消す</button>`;
+      box.innerHTML = `<label class="row"><input type="checkbox" id="chkRindo"> 林道を表示</label><p class="note">${esc(st.name)}さんとして利用中です。青い線を押すと、林道名や幅員が出ます。地図の右にある道のマークのボタンでも、表示を切り替えられます。</p><button class="wide" id="rdDel">この端末から林道データを消す</button>`;
       $("chkRindo").checked = on;
-      $("chkRindo").onchange = e => { on = e.target.checked; ls.set("fw-rindo-on", on); clear(); show(); };
+      $("chkRindo").onchange = e => turn(e.target.checked);
       $("rdDel").onclick = async () => { if (!confirm("この端末から林道データを消します。もう一度見るには、パスワードが必要です。")) return; const d = st.did; if (navigator.onLine) ask({ a: "release", did: d }).catch(() => {}); await wipe(); };
     } else box.innerHTML = "";
+    $("rdBtn").classList.toggle("hidden", !st); $("rdBtn").classList.toggle("on", !!st && on);
     $("rindoSec").classList.toggle("hidden", !st);   // 認証していない端末には、何も出さない
   }
   function login() {
