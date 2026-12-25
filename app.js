@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.39";
+const VERSION = "v0.40";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -776,7 +776,7 @@ $("saveBase").onclick = async () => {
   const mbEach = cfg.mb || 0.03;
   if (list.length * mbEach > 150) { alert("範囲が広すぎます(" + list.length + "枚・約" + Math.round(list.length * mbEach) + "MB)。地図を拡大してから、もう一度保存してください。"); return; }
   if (list.length > 1800) { alert("範囲が広すぎます(" + list.length + "枚)。地図を拡大してから、もう一度保存してください。"); return; }
-  if (!confirm("現在の地図(" + $("baseSeg").querySelector(".on").textContent + ")を保存します。\n約" + list.length + "枚(目安 " + Math.round(list.length * mbEach * 10) / 10 + "MB前後)。よろしいですか?")) return;
+  if (!confirm("現在の地図(" + $("baseSeg").querySelector(".on").dataset.n + ")を保存します。\n約" + list.length + "枚(目安 " + Math.round(list.length * mbEach * 10) / 10 + "MB前後)。よろしいですか?")) return;
   const cache = await caches.open("fw-gsi"); let n = 0, ng = 0, i = 0;
   const btn = $("saveBase"), old = btn.textContent; btn.disabled = true;
   async function w() { while (i < list.length) { const u = list[i++]; try { if (!(await cache.match(u))) { const r = await fetch(u); if (r.ok) await cache.put(u, r); else if (!opt.has(u)) ng++; } } catch (e) { ng++; } n++; btn.textContent = "保存中 " + n + "/" + list.length; } }
