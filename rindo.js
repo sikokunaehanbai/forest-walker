@@ -111,9 +111,12 @@
       const pw = $("rdPw").value.normalize("NFKC").toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!pw) return;
       const b = $("rdOk"); b.disabled = true; $("rdMsg").textContent = "確認しています…(数秒かかります)";
       try {
-        const did = crypto.randomUUID(), j = await ask({ a: "open", pw, did });
-        if (j.ok) { on = true; ls.set("fw-rindo-on", true); await take(j, did); render(); closeDlg(); $("menu").classList.add("hidden"); setStatus("林道を表示しました", 3000); return; }
-        $("rdMsg").textContent = j.msg || "見られませんでした";
+        const old = st && st.did, did = crypto.randomUUID(), j = await ask({ a: "open", pw, did });
+        if (j.ok) {
+          on = true; ls.set("fw-rindo-on", true); await take(j, did); render();
+          if (old) ask({ a: "release", did: old }).catch(() => {});   // 入れ直したときは前の登録を外し、台数を増やさない
+          closeDlg(); $("menu").classList.add("hidden"); setStatus("林道を表示しました", 3000); return; }
+        $("rdMsg").textContent = old && /いっぱい/.test(j.msg || "") ? "パスワードは合っています。この端末は登録済みなので、「閉じる」を押せばそのまま使えます。" : j.msg || "見られませんでした";
       } catch (e) { $("rdMsg").textContent = "読み込めませんでした。電波のある場所で、もう一度お試しください。"; }
       b.disabled = false;
     };
@@ -125,7 +128,7 @@
   let taps = [];
   $("ver").addEventListener("click", () => {
     const t = Date.now(); taps = taps.filter(x => t - x < 3000); taps.push(t);
-    if (taps.length >= 5) { taps = []; if (!st) login(); }
+    if (taps.length >= 5) { taps = []; login(); }   // 登録済みの端末でも出す(閉じても、まちがえても、今の登録はそのまま)
   });
   render();
   (async () => {
