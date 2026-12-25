@@ -1,4 +1,4 @@
-const V = "fw-shell-v34";
+const V = "fw-shell-v35";
 const SHELL = ["./", "index.html", "style.css", "app.js", "kml.js", "store.js", "track.js", "kmz.js", "hud.js", "terrain.js", "license.js", "share.js", "measure.js", "privacy.html", "lib/maplibre-gl.js", "lib/maplibre-gl.css", "lib/pmtiles.js", "lib/polygon-clipping.min.js", "manifest.webmanifest", "icon.svg", "icon-192.png"];
 const blobs = new Map();
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -15,7 +15,10 @@ async function pm(req, url) {
   const key = url.origin + url.pathname;
   let blob = blobs.get(key);
   if (!blob) { const r = await (await caches.open("fw-pm")).match(key); if (r) { blob = await r.blob(); blobs.set(key, blob); } }
-  if (!blob) return fetch(req);
+  if (!blob) {
+    const r = await fetch(req);   // 公開し直した直後は、古い断片と食い違って全体が返ることがある → 読み直す
+    return req.headers.get("range") && r.status === 200 ? fetch(new Request(req, { cache: "reload" })) : r;
+  }
   const rg = req.headers.get("range");
   if (!rg) return new Response(blob, { headers: { "Content-Type": "application/octet-stream" } });
   const m = /bytes=(\d+)-(\d*)/.exec(rg); const s = +m[1], en = m[2] ? Math.min(+m[2], blob.size - 1) : blob.size - 1;

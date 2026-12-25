@@ -79,6 +79,7 @@
     toTop(); renderList();
   }
   function toTop() { for (const id of ["area-fill", "area-casing", "area-line", "area-pt"]) if (map.getLayer(id)) map.moveLayer(id); }
+  window.fwAreasTop = toTop;
   function initLayers() {
     if (map.getSource("areas")) return;
     map.addSource("areas", { type: "geojson", data: EMPTY });

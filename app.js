@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.28";
+const VERSION = "v0.29";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -70,6 +70,32 @@ function ensureMunis() {
     if (mw < e && me > w && ms < n && mn > s) addMuni(m);
   }
 }
+
+/* 境界データの読み込みに失敗したら(電波が弱い・公開し直した直後など)、間をあけて自動で読み直す */
+const muniTry = {}, muniTm = {};   // code -> 失敗した回数 / 予約
+function retryMuni(code, now) {
+  if (muniTm[code]) { if (!now) return; clearTimeout(muniTm[code]); }
+  const n = muniTry[code] = (muniTry[code] || 0) + 1;
+  if (n > 1) setStatus("境界を読み込めません。自動でやり直しています…", 5000);
+  muniTm[code] = setTimeout(() => {
+    muniTm[code] = null;
+    const m = MUNIS.find(q => q.code === code); if (!m || !added[code]) return;
+    if (kmlBusy) { retryMuni(code); return; }
+    for (const l of ["fill-", "line-", "sel-"]) if (map.getLayer(l + code)) map.removeLayer(l + code);
+    if (map.getSource("s-" + code)) map.removeSource("s-" + code);
+    const src = new pmtiles.FetchSource(absUrl(m.file)); src.mustReload = true;   // 端末に残った古い断片を使わない
+    protocol.add(new pmtiles.PMTiles(src));
+    delete added[code]; ensureMunis();
+    if (window.fwAreasTop) fwAreasTop();
+  }, now ? 0 : Math.min(1000 * 2 ** (n - 1), 30000));
+}
+map.on("error", e => {
+  const id = String(e.sourceId || ""); if (!id.startsWith("s-")) return;
+  if (e.error && e.error.name === "AbortError") return;
+  retryMuni(id.slice(2));
+});
+map.on("sourcedata", e => { const id = String(e.sourceId || ""); if (id.startsWith("s-") && e.tile && e.tile.state === "loaded") muniTry[id.slice(2)] = 0; });
+window.addEventListener("online", () => { for (const c in muniTm) if (muniTm[c]) retryMuni(c, true); });
 
 /* ---------- 選択中の筆(長押しで複数) ---------- */
 let sels = [];   // { p, ctr, code, geom, m:面積 }
