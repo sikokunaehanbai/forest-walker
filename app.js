@@ -1,10 +1,11 @@
 "use strict";
-const VERSION = "v0.29";
+const VERSION = "v0.30";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
+if ($("titleVer")) $("titleVer").textContent = VERSION;
 $("ver").textContent = "フォレストウォーカー " + VERSION + "  /  地図:国土地理院・愛媛県";
 
 /* ---------- 基本設定 ---------- */

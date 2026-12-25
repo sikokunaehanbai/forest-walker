@@ -3,6 +3,7 @@ html,body{margin:0;height:100%;font-family:"Hiragino Sans","Yu Gothic",Meiryo,sa
 #map{position:fixed;inset:0}
 button{font:inherit;cursor:pointer}
 #top{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;gap:8px;z-index:5}
+#titleVer{margin-left:8px;font-size:12px;font-weight:400;opacity:.8;white-space:nowrap}
 #top button{width:48px;height:48px;border-radius:12px;border:0;background:#14301f;color:#fff;font-size:22px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 #title{flex:1;height:48px;border-radius:12px;background:rgba(20,48,31,.92);color:#fff;display:flex;align-items:center;padding:0 14px;font-size:16px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 #status{position:fixed;left:10px;top:calc(66px + env(safe-area-inset-top));z-index:5;background:rgba(20,48,31,.88);color:#fff;font-size:12px;padding:5px 10px;border-radius:8px;display:none}
@@ -102,3 +103,5 @@ button{font:inherit;cursor:pointer}
 .mrow small{color:#456;font-size:13px;white-space:nowrap}
 .mrow button{border:0;background:none;color:#667;font-size:20px;width:40px;height:36px}
 #map canvas{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+@media (max-width:384px){#title{font-size:14px;padding:0 10px;white-space:nowrap}}
+@media (max-width:344px){#title{font-size:12px;padding:0 8px}#titleVer{margin-left:4px;font-size:10px}}
