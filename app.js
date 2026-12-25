@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.30";
+const VERSION = "v0.31";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -106,7 +106,7 @@ function selFilter(code) {
   const a = sels.filter(t => t.code === code);
   return a.length ? ["any", ...a.map(t => parcelFilter(t.p))] : NOSEL;
 }
-function applySel() { for (const c in added) if (map.getLayer("sel-" + c)) map.setFilter("sel-" + c, selFilter(c)); }
+function applySel() { if (window.FWRindo) FWRindo.clear(); for (const c in added) if (map.getLayer("sel-" + c)) map.setFilter("sel-" + c, selFilter(c)); }
 const selKey = t => [t.code, t.p.o, t.p.d, t.p.k, t.p.c].map(v => v || "").join("|");
 const placeOf = p => [p.o, p.d, p.k].filter(Boolean).join(" ");
 const parcelName = p => (placeOf(p) + " " + (p.c || "")).trim();
@@ -377,6 +377,7 @@ let lpFired = false;
 map.on("click", e => {
   if (lpFired) { lpFired = false; return; }   // 長押しの指を離したときのクリックは無視
   if (kmlBusy || (window.FWMeasure && FWMeasure.on())) return;
+  if (window.FWRindo && FWRindo.hit(e.point)) return;
   const ids = fillLayerIds();
   if (!ids.length) return;
   const fs = map.queryRenderedFeatures(e.point, { layers: ids });
