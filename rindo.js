@@ -92,15 +92,13 @@
       $("chkRindo").checked = on;
       $("chkRindo").onchange = e => { on = e.target.checked; ls.set("fw-rindo-on", on); clear(); show(); };
       $("rdDel").onclick = async () => { if (!confirm("この端末から林道データを消します。もう一度見るには、パスワードが必要です。")) return; const d = st.did; if (navigator.onLine) ask({ a: "release", did: d }).catch(() => {}); await wipe(); };
-    } else {
-      box.innerHTML = '<p class="note">許可された人だけが見られます。</p><button class="wide" id="rdGo">パスワードを入れて林道を見る</button>';
-      $("rdGo").onclick = login;
-    }
+    } else box.innerHTML = "";
+    $("rindoSec").classList.toggle("hidden", !st);   // 認証していない端末には、何も出さない
   }
   function login() {
-    openDlg(`<h3>林道を見る</h3><div class="note">林道専用のパスワードを入れてください。パスワードは1人ずつ違います。ほかの人に教えないでください。</div>
-      <input id="rdPw" autocomplete="off" autocapitalize="characters" placeholder="林道のパスワード" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px"><div class="note" id="rdMsg"></div>
-      <div class="act"><button class="alt" id="rdOk">見る</button><button id="rdNo">閉じる</button></div>`);
+    openDlg(`<h3>管理者マップ</h3><div class="note">管理者用のパスワードを入れてください。</div>
+      <input id="rdPw" autocomplete="off" autocapitalize="characters" placeholder="パスワード" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px"><div class="note" id="rdMsg"></div>
+      <div class="act"><button class="alt" id="rdOk">開く</button><button id="rdNo">閉じる</button></div>`);
     $("rdNo").onclick = closeDlg;
     $("rdOk").onclick = async () => {
       const pw = $("rdPw").value.normalize("NFKC").toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!pw) return;
@@ -115,7 +113,13 @@
   }
 
   window.FWRindo = { hit, clear };
-  if (!RINDO_URL) { $("rindoSec").classList.add("hidden"); return; }
+  if (!RINDO_URL) return;
+  /* 入口: メニューの一番下の版の表示を、続けて5回押す */
+  let taps = [];
+  $("ver").addEventListener("click", () => {
+    const t = Date.now(); taps = taps.filter(x => t - x < 3000); taps.push(t);
+    if (taps.length >= 5) { taps = []; if (!st) login(); }
+  });
   render();
   (async () => {
     try { st = (await load()) || null; } catch (e) { st = null; }

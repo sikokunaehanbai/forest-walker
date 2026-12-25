@@ -105,3 +105,4 @@ button{font:inherit;cursor:pointer}
 #map canvas{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 @media (max-width:384px){#title{font-size:14px;padding:0 10px;white-space:nowrap}}
 @media (max-width:344px){#title{font-size:12px;padding:0 8px}#titleVer{margin-left:4px;font-size:10px}}
+#ver{-webkit-user-select:none;user-select:none;padding:10px 0}
