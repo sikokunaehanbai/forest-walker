@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.26";
+const VERSION = "v0.27";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -199,41 +199,59 @@ async function buildParcelKml(p, ctr, place, geom, code) {
   setStatus("", 0);
   return { name, fname, text };
 }
-// 「KMLで保存」: ブラウザ版はファイル保存・共有、アプリ版(古い版)は転送の画面
+function downloadKml(k) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([k.text], { type: "application/vnd.google-earth.kml+xml" }));
+  a.download = k.fname; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const isLineBrowser = () => / Line\//i.test(navigator.userAgent);
+const kmlHasNative = fn => !!window.FWNative && typeof FWNative[fn] === "function";
+// 古いアプリ版・LINEの中の画面では、ファイルを作れない
+function kmlNoFile() {
+  const inLine = isLineBrowser();
+  openDlg(`<h3>この画面ではKMLファイルを送れません</h3><div class="note">${inLine ? "LINEの中の画面では、ファイルを保存できません。" : "お使いのアプリは、KMLファイルに対応する前の版です。アプリを新しい版に更新すると、ここから送れるようになります。"}<br>今すぐ必要なときは、携帯のChromeで、下のアドレスを開いてください。</div>
+    <div class="act"><button class="alt" id="kmlUrl">アドレスをコピー</button><button id="kmlCl">閉じる</button></div>`);
+  $("kmlUrl").onclick = () => copyText(location.origin + location.pathname, $("kmlUrl"));
+  $("kmlCl").onclick = closeDlg;
+}
+// 「KMLで保存」: 端末の「ダウンロード」にKMLファイルを保存する
 async function saveParcelKml(p, ctr, place, geom, code) {
   const k = await buildParcelKml(p, ctr, place, geom, code); if (!k) return;
-  const { name, fname, text } = k;
-  const file = new File([text], fname, { type: "application/vnd.google-earth.kml+xml" });
-  if (window.FWNative && typeof FWNative.saveKml === "function") {   // アプリ版(新しい版): ダウンロードに保存して、送る画面を出す
-    try { if (FWNative.saveKml(fname, text)) { setStatus("KMLを「ダウンロード」フォルダに保存しました(" + fname + ")", 5000); return; } } catch (e) {}
+  if (kmlHasNative("saveKml")) {
+    let ok = false; try { ok = FWNative.saveKml(k.fname, k.text); } catch (e) {}
+    setStatus(ok ? "KMLを「ダウンロード」フォルダに保存しました(" + k.fname + ")" : "KMLを保存できませんでした", 5000);
+    return;
   }
-  if (!window.Capacitor) {
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-    try { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = fname; document.body.append(a); a.click(); a.remove(); setStatus("KMLを保存しました(ダウンロードフォルダ: " + fname + ")", 5000); return; } catch (e) {}
-  }
-  kmlTransferDialog(k);
+  if (window.Capacitor || isLineBrowser()) { kmlNoFile(); return; }
+  downloadKml(k);
+  setStatus("KMLを「ダウンロード」に保存しました(" + k.fname + ")", 5000);
 }
-// 「KMLを転送」: LINE・メールなどで送る
+// 「KMLを転送」→「LINEで転送」: 文字ではなく、KMLファイルを送る
 async function transferParcelKml(p, ctr, place, geom, code) {
   const k = await buildParcelKml(p, ctr, place, geom, code); if (!k) return;
-  kmlTransferDialog(k);
+  openDlg(`<h3>KMLを転送</h3><div class="note">「${esc(k.name)}」の境界を、KMLファイル(${esc(k.fname)})で送ります。</div>
+    <div class="act"><button class="alt" id="kmlLine">LINEで転送</button><button id="kmlCl">閉じる</button></div>`);
+  $("kmlCl").onclick = closeDlg;
+  $("kmlLine").onclick = () => sendKmlToLine(k);
 }
-function kmlTransferDialog(k) {
-  const { name, fname, text } = k;
-  const file = new File([text], fname, { type: "application/vnd.google-earth.kml+xml" });
-  const canFile = !!(navigator.canShare && navigator.canShare({ files: [file] }));
-  openDlg(`<h3>KMLを転送</h3><div class="note">「${esc(name)}」の境界です。送り先を選んでください。${canFile ? "" : "文字として送るので、受け取った人は、貼り付けて「" + esc(fname) + "」という名前で保存すると、Googleアースで開けます。"}</div>
-    <div class="act">${canFile ? '<button class="alt" id="kmlFile">ファイルで送る</button>' : ""}<button class="alt" id="kmlLine">LINEで送る</button></div>
-    <div class="act"><button class="alt" id="kmlMail">メールで送る</button><button class="alt" id="kmlCp">コピー</button></div>
-    <div class="act"><button id="kmlCl">閉じる</button></div>`);
-  if ($("kmlFile")) $("kmlFile").onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) {} };
-  $("kmlLine").onclick = () => { location.href = "https://line.me/R/share?text=" + encodeURIComponent(name + "\n" + text); };
-  $("kmlMail").onclick = () => { location.href = "mailto:?subject=" + encodeURIComponent("KML " + name) + "&body=" + encodeURIComponent(text); };
-  $("kmlCp").onclick = async () => {
-    let ok = await copyText(text, $("kmlCp"));
-    if (!ok) { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); try { ok = document.execCommand("copy"); } catch (e) {} t.remove(); }
-    setStatus(ok ? "コピーしました" : "コピーできませんでした", 2500);
-  };
+async function sendKmlToLine(k) {
+  if (kmlHasNative("sendKmlLine")) {
+    let ok = false; try { ok = FWNative.sendKmlLine(k.fname, k.text); } catch (e) {}
+    if (ok) closeDlg(); else setStatus("KMLを送れませんでした", 4000);
+    return;
+  }
+  if (window.Capacitor || isLineBrowser()) { kmlNoFile(); return; }
+  // iPhoneのSafariなどは、KMLファイルをそのまま共有できる
+  const file = new File([k.text], k.fname, { type: "application/vnd.google-earth.kml+xml" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); closeDlg(); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  // AndroidのChromeは、KMLを直接LINEへ渡せないので、保存してからLINEで選んでもらう
+  downloadKml(k);
+  openDlg(`<h3>KMLファイルを保存しました</h3><div class="note">Chromeからは、KMLファイルをLINEへ直接渡せません。次の手順で送ってください。<br>1. 「LINEを開く」を押して、送る相手のトークを開く<br>2. 左下の「+」→「ファイル」を押す<br>3. 「ダウンロード」の中の <b>${esc(k.fname)}</b> を選んで送る</div>
+    <div class="act"><button class="alt" id="kmlOpen">LINEを開く</button><button id="kmlCl">閉じる</button></div>`);
+  $("kmlOpen").onclick = () => { location.href = "https://line.me/R/nv/chat"; };
   $("kmlCl").onclick = closeDlg;
 }
 function closeSheet() { $("sheet").classList.add("hidden"); sel = null; applySel(); }

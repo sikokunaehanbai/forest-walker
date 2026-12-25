@@ -11,9 +11,12 @@ import android.os.Parcelable;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.JavascriptInterface;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -39,7 +42,7 @@ public class MainActivity extends BridgeActivity {
       }
     }
 
-    /** KMLを「ダウンロード」フォルダへ保存し、LINE・ドライブ・メールなどへ送る画面を出す */
+    /** KMLを「ダウンロード」フォルダへ保存する */
     @JavascriptInterface
     public boolean saveKml(String name, String text) {
       try {
@@ -54,20 +57,45 @@ public class MainActivity extends BridgeActivity {
           if (os == null) return false;
           os.write(text.getBytes("UTF-8"));
         }
-        final String title = name;
+        return true;
+      } catch (Exception e) {
+        return false;
+      }
+    }
+
+    /** KMLファイルをLINEへ渡す(LINEの送り先を選ぶ画面が開く)。LINEで開けないときは、送るアプリを選ぶ画面を出す */
+    @JavascriptInterface
+    public boolean sendKmlLine(String name, String text) {
+      try {
+        File dir = new File(getCacheDir(), "kml");
+        if (!dir.exists() && !dir.mkdirs()) return false;
+        File f = new File(dir, new File(name).getName());
+        try (OutputStream os = new FileOutputStream(f)) { os.write(text.getBytes("UTF-8")); }
+        final Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", f);
         runOnUiThread(() -> {
+          for (String type : new String[]{"application/vnd.google-earth.kml+xml", "application/octet-stream"}) {
+            try {
+              startActivity(kmlIntent(uri, type).setPackage("jp.naver.line.android"));
+              return;
+            } catch (Exception e) { /* 次の方法を試す */ }
+          }
           try {
-            Intent i = new Intent(Intent.ACTION_SEND);
-            i.setType("application/vnd.google-earth.kml+xml");
-            i.putExtra(Intent.EXTRA_STREAM, uri);
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(i, title));
-          } catch (Exception e) { /* 送る画面が出せなくても、保存はできている */ }
+            startActivity(Intent.createChooser(kmlIntent(uri, "application/octet-stream"), "KMLを転送"));
+          } catch (Exception e) { /* 送れるアプリがない */ }
         });
         return true;
       } catch (Exception e) {
         return false;
       }
+    }
+
+    private Intent kmlIntent(Uri uri, String type) {
+      Intent i = new Intent(Intent.ACTION_SEND);
+      i.setType(type);
+      i.putExtra(Intent.EXTRA_STREAM, uri);
+      i.setClipData(android.content.ClipData.newRawUri("", uri));
+      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      return i;
     }
   }
 
