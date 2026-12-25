@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.25";
+const VERSION = "v0.26";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -130,11 +130,12 @@ function showParcelInfo(p, ctr, code, geom) {
   $("sheetBody").innerHTML = `<h2>${esc(place)} ${esc(p.c || "")}</h2><div class="sub">筆の情報</div>${rows}
     ${code ? '<div class="note hidden" id="pAreaNote">面積は、地図の図形から計算した参考値です。登記簿の面積とは異なることがあります。</div>' : ""}
     <div class="act"><button class="alt" id="actMemo">この筆にメモ</button><button id="actCopy">地番をコピー</button></div>
-    <div class="act"><button class="alt" id="actKml">KMLで保存</button></div>`;
+    <div class="act"><button class="alt" id="actKml">KMLで保存</button><button class="alt" id="actKmlTx">KMLを転送</button></div>`;
   $("sheet").classList.remove("hidden");
   $("actMemo").onclick = () => memoDialog(ctr[0], ctr[1], null, place + " " + (p.c || "") + "\n");
   $("actCopy").onclick = () => copyText(place + " " + (p.c || ""), $("actCopy"));
   $("actKml").onclick = () => saveParcelKml(p, ctr, place, geom, code);
+  $("actKmlTx").onclick = () => transferParcelKml(p, ctr, place, geom, code);
   if (code) showArea(code, p, ctr, ++areaTok);
 }
 
@@ -179,12 +180,12 @@ async function parcelGeom(p, ctr, code, geom) {
   if (geom && (geom.type === "Polygon" || geom.type === "MultiPolygon")) return geom;
   return null;
 }
-async function saveParcelKml(p, ctr, place, geom, code) {
+async function buildParcelKml(p, ctr, place, geom, code) {
   setStatus("筆の形を集めています…", 8000);
   const g = await parcelGeom(p, ctr, code, geom);
-  if (!g) { setStatus("筆の形が取り出せませんでした。もう一度、筆を直接タッチしてから押してください", 4500); return; }
+  if (!g) { setStatus("筆の形が取り出せませんでした。もう一度、筆を直接タッチしてから押してください", 4500); return null; }
   const x = s => String(s).replace(/[<>&]/g, "");
-  const ring = r => r.map(q => q[0] + "," + q[1] + ",0").join(" ");
+  const ring = r => r.map(q => +q[0].toFixed(7) + "," + +q[1].toFixed(7) + ",0").join(" ");
   const poly = pg => "<Polygon><outerBoundaryIs><LinearRing><coordinates>" + ring(pg[0]) + "</coordinates></LinearRing></outerBoundaryIs>" +
     pg.slice(1).map(h => "<innerBoundaryIs><LinearRing><coordinates>" + ring(h) + "</coordinates></LinearRing></innerBoundaryIs>").join("") + "</Polygon>";
   const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
@@ -195,24 +196,44 @@ async function saveParcelKml(p, ctr, place, geom, code) {
   const text = '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>' + x(name) + "</name><description>" + x(desc) +
     "</description><Style><LineStyle><color>ff2020e0</color><width>3</width></LineStyle><PolyStyle><color>332020e0</color></PolyStyle></Style>" + shape + "</Placemark></Document></kml>";
   const fname = (name.replace(/[\\/:*?"<>|\s]+/g, "_") || "fude") + ".kml";
+  setStatus("", 0);
+  return { name, fname, text };
+}
+// 「KMLで保存」: ブラウザ版はファイル保存・共有、アプリ版(古い版)は転送の画面
+async function saveParcelKml(p, ctr, place, geom, code) {
+  const k = await buildParcelKml(p, ctr, place, geom, code); if (!k) return;
+  const { name, fname, text } = k;
   const file = new File([text], fname, { type: "application/vnd.google-earth.kml+xml" });
   if (window.FWNative && typeof FWNative.saveKml === "function") {   // アプリ版(新しい版): ダウンロードに保存して、送る画面を出す
     try { if (FWNative.saveKml(fname, text)) { setStatus("KMLを「ダウンロード」フォルダに保存しました(" + fname + ")", 5000); return; } } catch (e) {}
   }
-  const inApk = !!window.Capacitor;   // アプリ版(APK)はファイルの保存・共有ができないので、文字を渡す画面を出す
-  if (!inApk) {
+  if (!window.Capacitor) {
     try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     try { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = fname; document.body.append(a); a.click(); a.remove(); setStatus("KMLを保存しました(ダウンロードフォルダ: " + fname + ")", 5000); return; } catch (e) {}
   }
-  setStatus("", 0);
-  openDlg(`<h3>KMLができました</h3><div class="note">「${esc(name)}」の境界のKMLです。「コピー」を押して、LINEやメールなどに貼り付けて送れます。パソコンでは、貼り付けたものを「${esc(fname)}」という名前で保存すると、Googleアースで開けます。</div>
-    <textarea style="min-height:140px" id="kmlTx" readonly>${esc(text)}</textarea>
-    <div class="act"><button class="alt" id="kmlCp">コピー</button>${navigator.share ? '<button class="alt" id="kmlSh">送る</button>' : ""}<button id="kmlCl">閉じる</button></div>`);
+  kmlTransferDialog(k);
+}
+// 「KMLを転送」: LINE・メールなどで送る
+async function transferParcelKml(p, ctr, place, geom, code) {
+  const k = await buildParcelKml(p, ctr, place, geom, code); if (!k) return;
+  kmlTransferDialog(k);
+}
+function kmlTransferDialog(k) {
+  const { name, fname, text } = k;
+  const file = new File([text], fname, { type: "application/vnd.google-earth.kml+xml" });
+  const canFile = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  openDlg(`<h3>KMLを転送</h3><div class="note">「${esc(name)}」の境界です。送り先を選んでください。${canFile ? "" : "文字として送るので、受け取った人は、貼り付けて「" + esc(fname) + "」という名前で保存すると、Googleアースで開けます。"}</div>
+    <div class="act">${canFile ? '<button class="alt" id="kmlFile">ファイルで送る</button>' : ""}<button class="alt" id="kmlLine">LINEで送る</button></div>
+    <div class="act"><button class="alt" id="kmlMail">メールで送る</button><button class="alt" id="kmlCp">コピー</button></div>
+    <div class="act"><button id="kmlCl">閉じる</button></div>`);
+  if ($("kmlFile")) $("kmlFile").onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) {} };
+  $("kmlLine").onclick = () => { location.href = "https://line.me/R/share?text=" + encodeURIComponent(name + "\n" + text); };
+  $("kmlMail").onclick = () => { location.href = "mailto:?subject=" + encodeURIComponent("KML " + name) + "&body=" + encodeURIComponent(text); };
   $("kmlCp").onclick = async () => {
     let ok = await copyText(text, $("kmlCp"));
-    if (!ok) { const t = $("kmlTx"); t.focus(); t.select(); try { ok = document.execCommand("copy"); } catch (e) {} if (ok) setStatus("コピーしました", 2000); else setStatus("枠の中の文字を、長押しして全部選んでコピーしてください", 4000); }
+    if (!ok) { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); try { ok = document.execCommand("copy"); } catch (e) {} t.remove(); }
+    setStatus(ok ? "コピーしました" : "コピーできませんでした", 2500);
   };
-  if ($("kmlSh")) $("kmlSh").onclick = async () => { try { await navigator.share({ title: name, text }); } catch (e) {} };
   $("kmlCl").onclick = closeDlg;
 }
 function closeSheet() { $("sheet").classList.add("hidden"); sel = null; applySel(); }
