@@ -76,7 +76,7 @@
   function refresh() {
     const src = map.getSource("areas");
     if (src) src.setData({ type: "FeatureCollection", features: areas.filter(a => a.on).flatMap(a => a.fc.features) });
-    toTop(); renderList();
+    toTop(); renderList(); drawOverlays();
   }
   function toTop() { for (const id of ["area-fill", "area-casing", "area-line", "area-pt"]) if (map.getLayer(id)) map.moveLayer(id); }
   window.fwAreasTop = toTop;
@@ -104,8 +104,53 @@
     refresh();
   }
 
+  /* ---- ドローン写真(オルソ): KMZの中の画像を、筆界の下・背景の上に重ねる ---- */
+  function parseOverlays(text) {
+    const d = new DOMParser().parseFromString(text, "application/xml"), out = [];
+    for (const g of d.getElementsByTagName("GroundOverlay")) {
+      const b = ["west", "south", "east", "north"].map(t => parseFloat(txt(g, t))), href = txt(g, "href");
+      if (href && b.every(isFinite) && b[0] < b[2] && b[1] < b[3] && !parseFloat(txt(g, "rotation") || "0")) out.push({ href, b });
+    }
+    return out;
+  }
+  const shown = {};   // 出している画像: id -> 一時アドレス
+  async function drawOverlays() {
+    if (!map.getSource("areas")) return;
+    const want = new Map(); for (const a of areas) if (a.ov && a.on) for (const o of a.ov) want.set(o.id, [a, o]);
+    for (const id in shown) if (!want.has(id)) {
+      if (map.getLayer("ov-" + id)) map.removeLayer("ov-" + id); if (map.getSource("ov-" + id)) map.removeSource("ov-" + id);
+      if (shown[id]) URL.revokeObjectURL(shown[id]); delete shown[id];
+    }
+    for (const [id, [a, o]] of want) {
+      if (id in shown) { if (map.getLayer("ov-" + id)) map.setPaintProperty("ov-" + id, "raster-opacity", a.op == null ? 1 : a.op); continue; }
+      shown[id] = "";
+      const bl = await FWStore.get("photo", id).catch(() => null);
+      if (!bl || !(id in shown) || map.getSource("ov-" + id)) { if (!bl) delete shown[id]; continue; }
+      const u = shown[id] = URL.createObjectURL(bl), [w, s, e, n] = o.b, up = map.getStyle().layers.find(l => !/^(b|ov)-/.test(l.id));
+      map.addSource("ov-" + id, { type: "image", url: u, coordinates: [[w, n], [e, n], [e, s], [w, s]] });
+      map.addLayer({ id: "ov-" + id, type: "raster", source: "ov-" + id, paint: { "raster-opacity": a.op == null ? 1 : a.op, "raster-fade-duration": 0 } }, up && up.id);
+    }
+  }
+  async function addOverlays(name, ovs, files, fc) {
+    const a = { id: "o" + Date.now() + Math.floor(Math.random() * 1000), name: name.replace(/\.[^.]+$/, ""), on: true, op: 1, fc, ov: [], ph: [] };
+    setStatus("ドローン写真を保存しています…", 0);
+    try {
+      for (const o of ovs) {
+        const key = decodeURIComponent(o.href).replace(/^\.?\//, ""), data = files[key]; if (!data) continue;
+        const id = "i" + a.id + "_" + a.ov.length;
+        await FWStore.put("photo", id, new Blob([data], { type: /\.webp$/i.test(key) ? "image/webp" : mimeOf(key) }));
+        a.ov.push({ id, b: o.b }); a.ph.push(id);
+      }
+    } catch (e) { dropPhotos(a); setStatus("写真を保存できませんでした(携帯の空き容量が足りません)", 5000); return null; }
+    if (!a.ov.length) { setStatus("「" + name + "」の写真を読めませんでした", 5000); return null; }
+    areas.push(a); if (!save()) { areas.pop(); dropPhotos(a); return null; }
+    refresh(); return a;
+  }
+
   function fit(a) {
-    const b = bboxOf(a.fc); if (!b) return;
+    let b = bboxOf(a.fc);
+    for (const o of a.ov || []) b = b ? { w: Math.min(b.w, o.b[0]), s: Math.min(b.s, o.b[1]), e: Math.max(b.e, o.b[2]), n: Math.max(b.n, o.b[3]) } : { w: o.b[0], s: o.b[1], e: o.b[2], n: o.b[3] };
+    if (!b) return;
     const m = $("menu"); if (m) m.classList.add("hidden");
     map.fitBounds([[b.w, b.s], [b.e, b.n]], { padding: 50, maxZoom: 18, duration: 900 });
   }
@@ -173,7 +218,9 @@
     try { files = await unzip(await f.arrayBuffer()); } catch (e) { setStatus("「" + f.name + "」を開けませんでした", 5000); return null; }
     const kn = Object.keys(files).find(k => /(^|\/)doc\.kml$/i.test(k)) || Object.keys(files).find(k => /\.kml$/i.test(k));
     if (!kn) { setStatus("「" + f.name + "」にKMLが入っていません", 5000); return null; }
-    return addFile(f.name, new TextDecoder().decode(files[kn]), files);
+    const text = new TextDecoder().decode(files[kn]), ovs = parseOverlays(text);
+    if (ovs.length) { const fc = parseKml(text); for (const ft of fc.features) delete ft.properties.imgs; return addOverlays(f.name, ovs, files, fc); }
+    return addFile(f.name, text, files);
   }
   async function importFiles(files) {
     let last = null;
@@ -195,6 +242,12 @@
       const del = document.createElement("button"); del.textContent = "削除";
       del.onclick = () => { if (confirm("「" + a.name + "」を削除します。よろしいですか?")) { dropPhotos(a); areas = areas.filter(x => x !== a); save(); refresh(); } };
       row.append(cb, sp, go, del); box.append(row);
+      if (a.ov) {
+        row.style.borderBottom = "0"; const r2 = document.createElement("label"); r2.className = "ovop"; r2.append("写真の濃さ");
+        const sl = document.createElement("input"); sl.type = "range"; sl.min = 10; sl.max = 100; sl.value = Math.round((a.op == null ? 1 : a.op) * 100);
+        sl.oninput = () => { a.op = sl.value / 100; for (const o of a.ov) if (map.getLayer("ov-" + o.id)) map.setPaintProperty("ov-" + o.id, "raster-opacity", a.op); };
+        sl.onchange = save; r2.append(sl); box.append(r2);
+      }
     }
   }
 
