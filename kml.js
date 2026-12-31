@@ -230,6 +230,12 @@
   }
 
   window.FWImport = importFiles;
+  // 名前で探して、表示する・入れ替える(共有フォルダのオルソ画像で使う)
+  window.FWArea = {
+    has: n => areas.some(a => a.ov && a.name === n),
+    show: n => { const a = areas.find(x => x.ov && x.name === n); if (!a) return false; if (!a.on) { a.on = true; save(); refresh(); } fit(a); return true; },
+    replace: async f => { const n = f.name.replace(/\.[^.]+$/, ""), old = areas.filter(x => x.ov && x.name === n), a = await addAny(f); if (!a) return false; old.forEach(dropPhotos); areas = areas.filter(x => !old.includes(x)); save(); refresh(); fit(a); return true; }
+  };
   // その場所を含む施業地の名前(ドローン写真を優先し、なければ一番狭いもの)
   window.FWAreaAt = (x, y) => {
     let best = "", bs = Infinity;

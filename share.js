@@ -45,6 +45,42 @@
       setStatus("", 0); await FWImport([file]);
     } catch (e) { setStatus("", 0); alert("読み込めませんでした。電波のある場所で、もう一度お試しください。"); }
   }
+  /* ---- オルソ画像(共有フォルダの中の「オルソ画像」に入れたKMZ) ---- */
+  let orthos = ls.get("fw-ortho", []), got = ls.get("fw-ortho-got", {}), looked = 0;
+  const base = n => n.replace(/\.[^.]+$/, "");
+  function drawOrtho() {
+    const box = $("orthoList"); if (!box) return;
+    $("orthoCount").textContent = orthos.length ? orthos.length + "件" : "";
+    box.innerHTML = orthos.length ? "" : '<div class="note">' + (looked ? "まだ入っていません。" : "電波のある場所で開くと、一覧が出ます。") + "</div>";
+    for (const f of orthos) {
+      const n = base(f.name), has = FWArea.has(n), old = has && got[n] && got[n] < f.t;
+      const row = document.createElement("div"); row.className = "muni";
+      const sp = document.createElement("span"); sp.innerHTML = esc(n) + '<small class="md">' + fmtS(f.size) + (old ? " / 新しい写真があります" : has ? " / この携帯に保存ずみ" : "") + "</small>";
+      const add = (t, fn) => { const b = document.createElement("button"); b.textContent = t; b.onclick = fn; row.append(b); };
+      row.append(sp);
+      if (has) add("表示", () => { if (!FWArea.show(n)) drawOrtho(); });
+      if (!has || old) add(old ? "更新" : "読み込む", () => getOrtho(f, n));
+      box.append(row);
+    }
+  }
+  async function getOrtho(f, n) {
+    if (!navigator.onLine) { alert("電波のある場所で、もう一度お試しください。"); return; }
+    setStatus("オルソ画像を読み込んでいます(" + fmtS(f.size) + ")…", 0);
+    try {
+      const j = await ask({ a: "get", box: "ortho", id: f.id });
+      if (!j.ok) { setStatus("", 0); alert(j.msg || "読み込めませんでした"); return; }
+      const ok = await FWArea.replace(new File([fromB64(j.data)], j.name || f.name, { type: "application/vnd.google-earth.kmz" }));
+      if (ok) { got[n] = f.t; ls.set("fw-ortho-got", got); setStatus("「" + n + "」を表示しました", 3000); }
+    } catch (e) { setStatus("", 0); alert("読み込めませんでした。電波のある場所で、もう一度お試しください。"); }
+    drawOrtho();
+  }
+  async function lookOrtho() {
+    drawOrtho(); if (!member() || !navigator.onLine || Date.now() - looked < 60e3) return;
+    try { const j = await ask({ a: "list", box: "ortho" }); if (j.ok) { orthos = (j.files || []).sort((a, b) => a.name.localeCompare(b.name, "ja")); looked = Date.now(); ls.set("fw-ortho", orthos); drawOrtho(); } } catch (e) {}
+  }
+  $("orthoTree").addEventListener("toggle", () => { if ($("orthoTree").open) lookOrtho(); });
+  $("menuBtn").addEventListener("click", () => { if ($("orthoTree").open) lookOrtho(); else drawOrtho(); });
+
   $("shareDown").onclick = async () => {
     if (!member()) return;
     if (!navigator.onLine) { alert("電波のある場所で、もう一度お試しください。"); return; }
