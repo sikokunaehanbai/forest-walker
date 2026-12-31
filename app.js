@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.43";
+const VERSION = "v0.44";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -728,7 +728,14 @@ $("importMemo").onclick = () => {
 /* ---------- オフライン保存 ---------- */
 async function pmCached(url) { try { return !!(await (await caches.open("fw-pm")).match(url)); } catch (e) { return false; } }
 async function renderMuniList() {
-  const box = $("muniList"); box.innerHTML = "";
+  const box = $("muniList"), open = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.g)); box.innerHTML = "";
+  const grp = {};   // 東予・中予・南予に分けて、普段は畳んでおく
+  for (const g of ["東予", "中予", "南予"]) {
+    if (!MUNIS.some(m => regionOf(m) === g)) continue;
+    const d = document.createElement("details"); d.className = "tree"; d.dataset.g = g; d.open = open.has(g);
+    d.innerHTML = `<summary><b>${g}</b><small></small></summary><div></div>`; box.append(d); grp[g] = d;
+  }
+  const count = () => { for (const g in grp) { const n = grp[g].querySelectorAll(".muni").length, k = grp[g].querySelectorAll("button.done").length; grp[g].querySelector("small").textContent = n + "市町" + (k ? " / 保存済 " + k : ""); } };
   for (const m of MUNIS) {
     const url = absUrl(m.file), done = await pmCached(url);
     const row = document.createElement("div"); row.className = "muni";
@@ -736,9 +743,13 @@ async function renderMuniList() {
     const jump = document.createElement("button"); jump.textContent = "表示";
     jump.onclick = () => { $("menu").classList.add("hidden"); map.fitBounds([[m.bbox[0], m.bbox[1]], [m.bbox[2], m.bbox[3]]], { padding: 30, duration: 800 }); };
     const b = document.createElement("button"); b.textContent = done ? "保存済 ✓" : "保存"; if (done) b.className = "done";
-    b.onclick = () => savePm(m, b);
-    row.append(jump, b); box.append(row);
+    b.onclick = () => savePm(m, b).then(count);
+    row.append(jump, b); grp[regionOf(m)].lastElementChild.append(row); count();
   }
+}
+function regionOf(m) {
+  const c = +m.code;
+  return [38202, 38205, 38206, 38213, 38356].includes(c) ? "東予" : [38201, 38210, 38215, 38386, 38401, 38402].includes(c) ? "中予" : "南予";
 }
 async function savePm(m, btn) {
   if (!("caches" in window)) { alert("この環境ではオフライン保存が使えません"); return; }
