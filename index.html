@@ -32,6 +32,7 @@
   <button id="refreshBtn" aria-label="地図を更新"><svg viewBox="0 0 24 24" width="30" height="30"><path fill="#1a1208" d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>
   <button id="locBtn" aria-label="現在地">◎</button>
   <button id="memoBtn" aria-label="メモ">📍</button>
+  <button id="jcBtn" class="hidden" aria-label="除地を記録する">除地</button>
   <button id="measBtn" aria-label="距離・面積を測る">📏</button>
 </div>
 
@@ -85,14 +86,17 @@
   <h3>メモ</h3>
   <details class="tree" id="memoTree"><summary>メモ一覧<small><span id="memoCount">0</span>件</small></summary><div id="memoList"></div></details>
   <button class="wide" id="exportKmz">メモ・記録をKMZで書き出す(写真つき)</button>
+  <details class="tree" id="memoCopy"><summary>文字だけで渡す・受け取る</summary><div>
+    <button class="wide" id="exportMemo">メモを書き出す(コピー・写真は含まれません)</button>
+    <button class="wide" id="importMemo">メモを取り込む(貼り付け)</button>
+  </div></details>
   <div id="shareBox" class="hidden">
     <h3>共有フォルダ</h3>
-    <p class="note">写真つきのメモと記録を、会社の共有フォルダへ送ります。送られたものは、管理者マップを使える人だけが読み込めます。ドローン写真のKMZも読み込めます。</p>
-    <button class="wide" id="shareUp">共有フォルダへ送る(写真つき)</button>
+    <p class="note">会社の人だけが使えます。除地・メモ・ドローン写真をやり取りします。</p>
+    <button class="wide" id="jcOpen">除地を記録する</button>
+    <button class="wide" id="shareUp">メモ・記録を送る(写真つき)</button>
     <button class="wide" id="shareDown">共有フォルダから読み込む</button>
   </div>
-  <button class="wide" id="exportMemo">メモを書き出す(コピー・写真は含まれません)</button>
-  <button class="wide" id="importMemo">メモを取り込む(貼り付け)</button>
   <p class="note" id="ver"></p>
 </div>
 
@@ -112,5 +116,6 @@
 <script src="license.js"></script>
 <script src="share.js"></script>
 <script src="measure.js"></script>
+<script src="jochi.js"></script>
 </body>
 </html>

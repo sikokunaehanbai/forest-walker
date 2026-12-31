@@ -91,6 +91,7 @@
     map.addLayer({ id: "area-pt", type: "circle", source: "areas", filter: ["==", ["geometry-type"], "Point"],
       paint: { "circle-color": ["case", ["has", "ph"], "#1a73e8", AREA_COLOR], "circle-radius": 8, "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
     map.on("click", "area-pt", ev => {
+      if (window.FWJochi && FWJochi.on()) return;
       const f = ev.features && ev.features[0]; if (!f) return;
       const p = f.properties || {}, ph = typeof p.ph === "string" ? JSON.parse(p.ph) : (p.ph || []);
       openDlg(`<h3>${esc(p.name || "")}</h3>${p.desc ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(p.desc)}</div>` : ""}<div id="ipThumbs" class="thumbs"></div><div class="act"><button id="ipC">閉じる</button></div>`);
@@ -229,6 +230,15 @@
   }
 
   window.FWImport = importFiles;
+  // その場所を含む施業地の名前(ドローン写真を優先し、なければ一番狭いもの)
+  window.FWAreaAt = (x, y) => {
+    let best = "", bs = Infinity;
+    for (const a of areas) for (const b of a.ov ? a.ov.map(o => o.b) : [bboxOf(a.fc)].filter(Boolean).map(b => [b.w, b.s, b.e, b.n])) {
+      if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+      const s = (b[2] - b[0]) * (b[3] - b[1]) * (a.ov ? 1e-6 : 1); if (s < bs) { bs = s; best = a.name; }
+    }
+    return best;
+  };
 
   function renderList() {
     const box = $("areaList"); if (!box) return;

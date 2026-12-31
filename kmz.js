@@ -57,7 +57,7 @@
     return { blob: zip(files), nMemo: ms.length, nPhoto, nTrack: trs.length };
   }
 
-  window.FWKmz = { build, p2 };
+  window.FWKmz = { build, p2, zip };
 
   async function run(onlyToday) {
     closeDlg(); setStatus("書き出しを作っています…", 0);

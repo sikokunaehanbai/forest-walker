@@ -154,3 +154,22 @@ body.wide #spLeg{display:none}
 .tree .muni:last-child{border-bottom:0}
 .muni .md{display:block;font-size:12px}
 #memoList .muni button{padding:7px 10px;white-space:nowrap}
+/* 除地の記録 */
+#jcBtn{font-size:15px!important;font-weight:700}
+#jc{position:fixed;left:0;right:0;bottom:0;z-index:8;background:#f6f3ea;border-radius:16px 16px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));max-height:62vh;overflow:auto;box-shadow:0 -3px 14px rgba(0,0,0,.35);font-size:16px;line-height:1.45}
+#jc>*{margin:0 0 9px;width:100%}#jc>:last-child{margin:0}
+#jc h3{font-size:18px;line-height:1.35}
+#jc button{font-weight:600;min-height:48px;border-radius:13px;border:1.5px solid #14301f;background:#fff;color:#14301f;padding:7px 10px;touch-action:manipulation}
+#jc button.jg{background:#2f8f4e;border-color:#2f8f4e;color:#fff}#jc button.jd,#jc .jc5 .on{background:#14301f;color:#fff}
+#jc button:disabled{opacity:.35}
+.jr{display:flex;gap:8px}.jr>button{flex:1}.jm{align-items:center}.jm h3{flex:1;margin:0}
+.jn{font-size:26px;font-weight:700;line-height:1.2}.jn small{font-size:15px;font-weight:500}
+.jx{color:#a33a00;font-size:14px}.jq{font-size:13px;color:#55604f}.jq:empty,.jx:empty{display:none}
+#jc .jbig{display:flex;align-items:center;gap:14px;text-align:left}.jbig svg{flex:none;width:42px;height:42px}.jbig small{display:block;font-weight:400;font-size:13px;color:#55604f}
+.jc5{display:flex;gap:6px}#jc .jc5 button{flex:1;padding:4px 0}
+.ji{display:flex;align-items:center;gap:8px;padding-bottom:9px;border-bottom:1px solid #d9d3bf}.ji div{flex:1}.ji small{color:#667}
+.jclb{color:#fff;font-size:14px;font-weight:700;text-shadow:0 0 3px #14301f,0 0 3px #14301f,0 0 3px #14301f;pointer-events:none}
+#jcMsg{position:fixed;left:12px;right:12px;bottom:calc(var(--jh,0px) + 12px);z-index:9;background:rgba(23,37,27,.94);color:#fff;border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:10px}
+#jcMsg span{flex:1}#jcMsg button{min-height:42px;border:0;border-radius:10px;padding:4px 14px;font-weight:600}
+body.jcon #uiBtn,body.jcon #hud,body.jcon #cross,body.jcon #fabs button:not(#locBtn){display:none}
+body.jcon #fabs{display:flex;bottom:calc(var(--jh,0px) + 14px)}body.jcon .pinw{pointer-events:none;opacity:.6}

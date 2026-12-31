@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.45";
+const VERSION = "v0.46";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -534,7 +534,7 @@ function startLoc() {
       }
     }
     myMarker.setLngLat(myPos); updateAcc(pos.coords.accuracy);
-    if (window.FWTrack) FWTrack.add(pos);
+    if (window.FWTrack) FWTrack.add(pos); if (window.FWJochi) FWJochi.pos(pos);
     setStatus((window.FWTrack && FWTrack.active() ? "● 記録中 " + FWTrack.info() + "  " : "") + "GPS誤差 ±" + Math.round(pos.coords.accuracy) + "m" + (pos.coords.altitude != null ? "  標高 " + Math.round(pos.coords.altitude) + "m" : ""), 0);
     if (follow) map.easeTo({ center: myPos, duration: 400 });
   }, err => {
@@ -577,7 +577,7 @@ function renderMemos() {
     const t = ((m.photos && m.photos.length ? "📷" : "") + (m.text || "")).replace(/\s+/g, " ").trim();
     el.innerHTML = `<svg viewBox="0 0 28 40" width="34" height="48"><path d="M14 38 C14 38 2 24 2 14 A12 12 0 0 1 26 14 C26 24 14 38 14 38Z" fill="${col}" stroke="#fff" stroke-width="2.5"/><circle cx="14" cy="14" r="4.5" fill="#fff"/></svg>` +
       (t ? `<span class="pt">${esc(t.length > 14 ? t.slice(0, 14) + "…" : t)}</span>` : "");
-    el.onclick = ev => { ev.stopPropagation(); memoDialog(m.lng, m.lat, m); };
+    el.onclick = ev => { if (window.FWJochi && FWJochi.on()) return; ev.stopPropagation(); memoDialog(m.lng, m.lat, m); };
     memoMarks[m.id] = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([m.lng, m.lat]).addTo(map);
   }
 }
