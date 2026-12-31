@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.44";
+const VERSION = "v0.45";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -588,11 +588,19 @@ function renderMemoList() {
   for (const m of memos.slice().reverse()) {
     const row = document.createElement("div"); row.className = "muni";
     const t = (m.text || "(文字なし)").replace(/\s+/g, " ");
-    row.innerHTML = `<i style="width:14px;height:14px;border-radius:50%;background:${m.color || COLORS[0]};display:inline-block"></i><span>${esc(t.length > 40 ? t.slice(0, 40) + "…" : t)}</span>`;
+    row.innerHTML = `<i style="width:14px;height:14px;border-radius:50%;background:${m.color || COLORS[0]};display:inline-block"></i><span>${esc(t.length > 40 ? t.slice(0, 40) + "…" : t)}<small class="md">${m.photos && m.photos.length ? "📷" + m.photos.length + " " : ""}${m.t ? new Date(m.t).toLocaleDateString("ja-JP") : ""}</small></span>`;
     const b = document.createElement("button"); b.textContent = "表示";
     b.onclick = () => { $("menu").classList.add("hidden"); map.flyTo({ center: [m.lng, m.lat], zoom: Math.max(map.getZoom(), 17), duration: 800 }); };
-    row.append(b); box.append(row);
+    const ed = document.createElement("button"); ed.textContent = "編集"; ed.onclick = () => memoDialog(m.lng, m.lat, m);
+    const del = document.createElement("button"); del.textContent = "削除"; del.onclick = () => deleteMemo(m);
+    row.append(b, ed, del); box.append(row);
   }
+}
+function deleteMemo(m) {
+  const t = (m.text || "文字なし").replace(/\s+/g, " ").slice(0, 20);
+  if (!confirm("メモ「" + t + "」を削除しますか?(写真も消えます)")) return false;
+  (m.photos || []).forEach(id => FWStore.del("photo", id).catch(() => {}));
+  memos = memos.filter(x => x.id !== m.id); saveMemos(); renderMemos(); return true;
 }
 function openDlg(html) { $("dlgBox").innerHTML = html; $("dlg").classList.remove("hidden"); }
 function closeDlg() { $("dlg").classList.add("hidden"); }
@@ -654,7 +662,7 @@ function memoDialog(lng, lat, m, pre) {
     else memos.push({ id: "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), lng, lat, text, color, photos, t: Date.now() });
     saveMemos(); renderMemos(); closeDlg(); closeSheet();
   };
-  if (m) $("mDel").onclick = () => { if (!confirm("このメモを削除しますか?(写真も消えます)")) return; (m.photos || []).forEach(id => FWStore.del("photo", id).catch(() => {})); memos = memos.filter(x => x.id !== m.id); saveMemos(); renderMemos(); closeDlg(); };
+  if (m) $("mDel").onclick = () => { if (deleteMemo(m)) closeDlg(); };
 }
 $("memoBtn").onclick = () => {
   if (myPos) {

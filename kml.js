@@ -232,6 +232,7 @@
 
   function renderList() {
     const box = $("areaList"); if (!box) return;
+    $("areaCount").textContent = areas.length;
     box.innerHTML = areas.length ? "" : '<div class="note">まだ読み込んでいません。</div>';
     for (const a of areas) {
       const row = document.createElement("div"); row.className = "muni";

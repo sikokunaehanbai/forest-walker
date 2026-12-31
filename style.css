@@ -152,3 +152,5 @@ body.wide #spLeg{display:none}
 .tree summary small{margin-left:auto;color:#667;font-size:13px}
 .tree>div{margin:0 0 8px 9px;padding-left:14px;border-left:2px solid #cfd6c8}
 .tree .muni:last-child{border-bottom:0}
+.muni .md{display:block;font-size:12px}
+#memoList .muni button{padding:7px 10px;white-space:nowrap}

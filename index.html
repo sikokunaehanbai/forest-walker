@@ -76,14 +76,14 @@
   <p class="note">KML・KMZ・GeoJSONを読み込むと、境界が赤い太線で表示されます。このアプリで書き出したKMZなら、メモ(青い点・写真つき)と記録の線も見られます。ドローン写真(オルソ)のKMZは、地図の上に重なります。</p>
   <button class="wide" id="areaBtn">施業地・ドローン写真を読み込む</button>
   <input type="file" id="areaFile" multiple hidden>
-  <div id="areaList"></div>
+  <details class="tree" id="areaTree"><summary>読み込んだもの<small><span id="areaCount">0</span>件</small></summary><div id="areaList"></div></details>
   <h3>圏外で使う準備</h3>
   <p class="note">Wi-Fiのある場所で保存しておくと、山の中でも使えます。</p>
   <button class="wide" id="saveBase">いま見ている範囲の地図を保存</button>
   <p class="note">市町ごとのデータ(押すと開きます)</p>
   <div id="muniList"></div>
-  <h3>メモ一覧(<span id="memoCount">0</span>件)</h3>
-  <div id="memoList"></div>
+  <h3>メモ</h3>
+  <details class="tree" id="memoTree"><summary>メモ一覧<small><span id="memoCount">0</span>件</small></summary><div id="memoList"></div></details>
   <button class="wide" id="exportKmz">メモ・記録をKMZで書き出す(写真つき)</button>
   <div id="shareBox" class="hidden">
     <h3>共有フォルダ</h3>
