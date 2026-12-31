@@ -1,4 +1,4 @@
-const V = "fw-shell-v47";
+const V = "fw-shell-v48";
 const SHELL = ["./", "index.html", "style.css", "app.js", "kml.js", "rindo.js", "store.js", "track.js", "kmz.js", "hud.js", "terrain.js", "license.js", "share.js", "measure.js", "privacy.html", "lib/maplibre-gl.js", "lib/maplibre-gl.css", "lib/pmtiles.js", "lib/polygon-clipping.min.js", "manifest.webmanifest", "icon.svg", "icon-192.png"];
 const blobs = new Map();
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -38,7 +38,7 @@ async function net(req) {
 async function recvShare(req) {
   try {
     const fd = await req.formData(), c = await caches.open("fw-share"); let i = 0;
-    for (const f of fd.getAll("file")) if (f && typeof f.text === "function") await c.put("share/" + (i++) + "/" + encodeURIComponent(f.name || "area.kml"), new Response(await f.text()));
+    for (const f of fd.getAll("file")) if (f && typeof f.text === "function") await c.put("share/" + (i++) + "/" + encodeURIComponent(f.name || "area.kml"), new Response(f));
   } catch (err) {}
   return Response.redirect(new URL("./?shared=1", self.registration.scope).href, 303);
 }

@@ -10,10 +10,10 @@ import android.os.Environment;
 import android.os.Parcelable;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -21,8 +21,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -146,18 +144,11 @@ public class MainActivity extends BridgeActivity {
       while ((n = in.read(buf)) > 0) { bo.write(buf, 0, n); total += n; if (total > 30 * 1024 * 1024) return; }
       byte[] data = bo.toByteArray();
       String name = displayName(uri);
-      if (data.length > 2 && data[0] == 'P' && data[1] == 'K') {   // KMZ(zip)
-        try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(data))) {
-          ZipEntry e;
-          while ((e = z.getNextEntry()) != null) {
-            if (e.getName().toLowerCase().endsWith(".kml")) {
-              ByteArrayOutputStream ko = new ByteArrayOutputStream();
-              int k; while ((k = z.read(buf)) > 0) ko.write(buf, 0, k);
-              add(name.replaceAll("(?i)\\.kmz$", "") + ".kml", new String(ko.toByteArray(), "UTF-8"));
-              return;
-            }
-          }
-        }
+      if (data.length > 2 && data[0] == 'P' && data[1] == 'K') {   // KMZ(zip)は、中の写真ごとWeb側へ渡す
+        JSONObject o = new JSONObject();
+        o.put("name", name.replaceAll("(?i)\\.(kmz|zip)$", "") + ".kmz");
+        o.put("b64", Base64.encodeToString(data, Base64.NO_WRAP));
+        synchronized (lock) { pending.put(o); }
         return;
       }
       add(name, new String(data, "UTF-8"));

@@ -224,7 +224,7 @@
   }
   async function importFiles(files) {
     let last = null;
-    for (const f of files) { const a = /\.kmz$/i.test(f.name) ? await addKmz(f) : addFile(f.name, await f.text()); if (a) last = a; }
+    for (const f of files) { const a = await addAny(f); if (a) last = a; }
     if (last) { fit(last); setStatus("「" + last.name + "」を表示しました", 3000); }
   }
 
@@ -254,6 +254,11 @@
   $("areaBtn").onclick = () => $("areaFile").click();
   $("areaFile").onchange = async e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) await importFiles(fs); };
 
+  // 名前に頼らず、中身の先頭でKMZ(写真入り)かKMLかを見分ける
+  async function addAny(f) {
+    const h = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+    return h[0] === 0x50 && h[1] === 0x4b ? addKmz(f) : addFile(f.name, await f.text());
+  }
   // 他のアプリ(LINEなど)から「共有」されたファイルを受け取る
   async function takeShared() {
     if (!/[?&]shared=1/.test(location.search) || !("caches" in window)) return;
@@ -261,19 +266,26 @@
     const c = await caches.open("fw-share"); let last = null;
     for (const req of await c.keys()) {
       const r = await c.match(req); const name = decodeURIComponent(req.url.split("/").pop());
-      const a = addFile(name, await r.text()); if (a) last = a;
+      const a = await addAny(new File([await r.blob()], name)); if (a) last = a;
       await c.delete(req);
     }
     if (last) { fit(last); setStatus("「" + last.name + "」を表示しました", 3000); }
   }
 
   // Androidアプリ版: 他のアプリ(LINEなど)で「開く」ように渡されたファイルを受け取る
-  function takeNative() {
+  async function takeNative() {
     try {
       if (!window.FWNative) return;
       const arr = JSON.parse(window.FWNative.takePending() || "[]"); let last = null;
-      for (const f of arr) { const a = addFile(f.name, f.text); if (a) last = a; }
+      let old = false;
+      for (const f of arr) {
+        let a;
+        if (f.b64) { const s = atob(f.b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); a = await addAny(new File([u], f.name)); }
+        else { a = addFile(f.name, f.text); if (/<GroundOverlay/.test(f.text || "")) old = true; }
+        if (a) last = a;
+      }
       if (last) { fit(last); setStatus("「" + last.name + "」を表示しました", 3000); }
+      if (old) setStatus("このアプリの版では、写真を受け取れません。☰メニューの「施業地・ドローン写真を読み込む」から入れてください", 9000);
     } catch (e) {}
   }
   window.fwNativeCheck = takeNative;
