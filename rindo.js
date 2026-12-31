@@ -135,7 +135,15 @@
     };
   }
 
-  window.FWRindo = { hit, clear };
+  /* 共有フォルダ(share.js)の入口: 認証できている端末だけ */
+  const okNow = () => !!st && Date.now() - st.last < GRACE;
+  async function shareAsk(o) {
+    if (!okNow()) return { ok: false, msg: "利用の確認が必要です。電波のある場所で、アプリを開き直してください" };
+    const j = await ask(Object.assign({}, o, { did: st.did }));
+    if (j && j.stop) { await check(); return { ok: false, msg: "共有フォルダの利用が止められています" }; }
+    return j;
+  }
+  window.FWRindo = { hit, clear, member: okNow, ask: shareAsk };
   if (!RINDO_URL) return;
   /* 入口: メニューの一番下の版の表示を、続けて5回押す */
   let taps = [];

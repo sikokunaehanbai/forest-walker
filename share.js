@@ -1,20 +1,11 @@
-/* 共有フォルダ(社内の人だけ): 写真つきメモ・記録をGoogleドライブへ送る/読み込む */
+/* 共有フォルダ(管理者マップを開ける人だけ): 写真つきメモ・記録をGoogleドライブへ送る/読み込む */
 (() => {
   const $ = id => document.getElementById(id);
-  const L = () => window.FWLic;
-  const member = () => !!(L() && L().member());
+  const member = () => !!(window.FWRindo && FWRindo.member());
   function refresh() { const b = $("shareBox"); if (b) b.classList.toggle("hidden", !member()); }
   refresh(); setInterval(refresh, 1500);
 
-  const base = extra => { const s = L().st() || {}; return Object.assign({ key: s.key || "", did: L().did(), dn: s.dn || "" }, extra || {}); };
-  async function post(obj) {
-    const r = await fetch(L().url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(obj), redirect: "follow" });
-    return await r.json();
-  }
-  async function getJ(obj) {
-    const r = await fetch(L().url + "?" + new URLSearchParams(obj).toString(), { redirect: "follow" });
-    return await r.json();
-  }
+  const ask = o => FWRindo.ask(o);
   const toB64 = blob => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(",")[1]); f.onerror = rej; f.readAsDataURL(blob); });
   const fromB64 = b => { const s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
   const fmtT = t => { const d = new Date(t), p = FWKmz.p2; return (d.getMonth() + 1) + "/" + d.getDate() + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
@@ -31,7 +22,7 @@
       setStatus("送っています(" + fmtS(r.blob.size) + ")…", 0);
       const d = new Date(), p = FWKmz.p2;
       const name = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes());
-      const j = await post(base({ action: "share", fname: name, data: await toB64(r.blob) }));
+      const j = await ask({ a: "put", fname: name, data: await toB64(r.blob) });
       setStatus("", 0);
       if (j.ok) setStatus("共有フォルダへ送りました(メモ" + r.nMemo + "件・写真" + r.nPhoto + "枚・記録" + r.nTrack + "本)", 6000);
       else alert(j.msg || "送れませんでした");
@@ -48,7 +39,7 @@
   async function pick(f) {
     closeDlg(); setStatus("読み込んでいます…", 0);
     try {
-      const j = await getJ(Object.assign(base({ action: "get", id: f.id })));
+      const j = await ask({ a: "get", id: f.id });
       if (!j.ok) { setStatus("", 0); alert(j.msg || "読み込めませんでした"); return; }
       const file = new File([fromB64(j.data)], j.name || f.name, { type: "application/vnd.google-earth.kmz" });
       setStatus("", 0); await FWImport([file]);
@@ -59,7 +50,7 @@
     if (!navigator.onLine) { alert("電波のある場所で、もう一度お試しください。"); return; }
     setStatus("共有フォルダを見ています…", 0);
     let j;
-    try { j = await getJ(base({ action: "list" })); } catch (e) { setStatus("", 0); alert("通信できませんでした"); return; }
+    try { j = await ask({ a: "list" }); } catch (e) { setStatus("", 0); alert("通信できませんでした"); return; }
     setStatus("", 0);
     if (!j.ok) { alert(j.msg || "読み込めませんでした"); return; }
     const files = j.files || [];
