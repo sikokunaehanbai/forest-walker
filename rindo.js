@@ -14,7 +14,7 @@
   async function kv(mode, fn) { const d = await db(); try { return await new Promise((res, rej) => { const t = d.transaction("kv", mode), q = fn(t.objectStore("kv")); t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => rej(t.error); }); } finally { d.close(); } }
   const load = () => kv("readonly", s => s.get("st"));
   const save = () => kv("readwrite", s => s.put(st, "st"));
-  const wipe = async () => { st = null; geo = null; ready = false; hide(); try { await kv("readwrite", s => s.clear()); } catch (e) {} render(); };
+  const wipe = async () => { if (window.FWYama) FWYama.wipe(); st = null; geo = null; ready = false; hide(); try { await kv("readwrite", s => s.clear()); } catch (e) {} render(); };
 
   /* ---- 通信・復号 ---- */
   async function ask(o) {
@@ -114,6 +114,7 @@
     } else box.innerHTML = "";
     $("rdBtn").classList.toggle("hidden", !st); $("rdBtn").classList.toggle("on", !!st && on);
     $("rindoSec").classList.toggle("hidden", !st);   // 認証していない端末には、何も出さない
+    if (window.FWYama) FWYama.update(okNow());
   }
   function login() {
     openDlg(`<h3>管理者マップ</h3><div class="note">管理者用のパスワードを入れてください。</div>
@@ -143,7 +144,7 @@
     if (j && j.stop) { await check(); return { ok: false, msg: "共有フォルダの利用が止められています" }; }
     return j;
   }
-  window.FWRindo = { hit, clear, member: okNow, ask: shareAsk };
+  window.FWRindo = { hit, clear, member: okNow, ask: shareAsk, did: () => st && st.did };
   if (!RINDO_URL) return;
   /* 入口: メニューの一番下の版の表示を、続けて5回押す */
   let taps = [];
