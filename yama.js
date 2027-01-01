@@ -104,11 +104,17 @@
   }
 
   /* ---- メニュー ---- */
+  function turn(v) {   // メニューのチェックと、地図の右のボタンの両方から使う
+    on = v; ls.set("fw-yama-on", on); if (!on && selId >= 0) { clear(); closeSheet(); } show(); render();
+    setStatus(on ? "自社の山を表示しました" : "自社の山を隠しました", 1800);
+  }
+  $("ymBtn").onclick = () => turn(!on);
   function render() {
+    $("ymBtn").classList.toggle("hidden", !usable()); $("ymBtn").classList.toggle("on", on);   // 見られない端末には、ボタンも出さない
     if (!usable()) { box.innerHTML = ""; return; }
-    box.innerHTML = `<label class="row"><input type="checkbox" id="chkYama"> 自社の山を表示(${geo.features.length}筆)</label><p class="note">緑の区域を押すと、地番や樹種が出ます。赤茶の点線は、所有の確認が必要な山です。</p><button class="wide" id="ymUp">台帳の変更を取り込む</button>`;
+    box.innerHTML = `<label class="row"><input type="checkbox" id="chkYama"> 自社の山を表示(${geo.features.length}筆)</label><p class="note">緑の区域を押すと、地番や樹種が出ます。赤茶の点線は、所有の確認が必要な山です。地図の右にある山のマークのボタンでも、表示を切り替えられます。</p><button class="wide" id="ymUp">台帳の変更を取り込む</button>`;
     $("chkYama").checked = on;
-    $("chkYama").onchange = e => { on = e.target.checked; ls.set("fw-yama-on", on); if (!on && selId >= 0) { clear(); closeSheet(); } show(); };
+    $("chkYama").onchange = e => turn(e.target.checked);
     $("ymUp").onclick = pull;
   }
   /* 台帳を直したあとに押す: サーバーで台帳を読み直し、この端末にも受け取る */
