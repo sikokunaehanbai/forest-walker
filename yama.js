@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   const box = $("yamaBox"); if (!box || !window.FWRindo) return;
   const GRACE = 30 * 864e5, AGAIN = 10 * 6e4;   // 通信なしで使える期間 / 続けて確かめない間隔
-  const KUBUN = { "伐って植える山": "#e07b00", "広葉樹の山": "#7cb518", "残す山": "#00695c" }, PLAIN = "#2e9e4f";   // 区分が決まるまでは一色
+  const KUBUN = { "伐って植える山": "#e07b00", "広葉樹の山": "#7cb518", "残す山": "#00695c", "混交林": "#8e24aa" }, PLAIN = "#2e9e4f";   // 区分が決まるまでは一色
   let st = null, geo = null, loaded = false, allow = false, on = ls.get("fw-yama-on", true), selId = -1, busy = false, asked = 0, askedBy = "", gen = 0;
 
   /* ---- 端末内の保存 ---- */
@@ -112,7 +112,7 @@
   function render() {
     $("ymBtn").classList.toggle("hidden", !usable()); $("ymBtn").classList.toggle("on", on);   // 見られない端末には、ボタンも出さない
     if (!usable()) { box.innerHTML = ""; return; }
-    box.innerHTML = `<label class="row"><input type="checkbox" id="chkYama"> 自社の山を表示(${geo.features.length}筆)</label><p class="note">緑の区域を押すと、地番や樹種が出ます。赤茶の点線は、所有の確認が必要な山です。地図の右にある山のマークのボタンでも、表示を切り替えられます。</p><button class="wide" id="ymUp">台帳の変更を取り込む</button>`;
+    box.innerHTML = `<label class="row"><input type="checkbox" id="chkYama"> 自社の山を表示(${geo.features.length}筆)</label><p class="note">色の付いた区域を押すと、地番や樹種が出ます。区分の色は、だいだい=伐って植える山、黄緑=広葉樹の山、紫=混交林、深緑=残す山、緑=区分がまだの山です。赤茶の点線は、所有の確認が必要な山です。地図の右にある山のマークのボタンでも、表示を切り替えられます。</p><button class="wide" id="ymUp">台帳の変更を取り込む</button>`;
     $("chkYama").checked = on;
     $("chkYama").onchange = e => turn(e.target.checked);
     $("ymUp").onclick = pull;
