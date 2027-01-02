@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.51";
+const VERSION = "v0.52";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -458,8 +458,12 @@ let lpFired = false;
 // パソコンなど横に広い画面では、情報は左の窓に出る。押した場所が窓の下に隠れるときだけ、地図を右へずらす
 const WIDE = matchMedia("(min-width:800px)");
 map.on("click", e => {
-  const x = e.point.x; if (!WIDE.matches || x > 400) return;
-  setTimeout(() => { if (!$("sheet").classList.contains("hidden")) map.panBy([x - 520, 0], { duration: 350 }); }, 30);
+  const x = e.point.x; if (!WIDE.matches) return;
+  setTimeout(() => {
+    if ($("sheet").classList.contains("hidden")) return;
+    $("menu").classList.add("hidden");   // 情報の窓とメニューは同じ場所なので、情報を出すときはメニューを閉じる
+    if (x <= 400) map.panBy([x - 520, 0], { duration: 350 });
+  }, 30);
 });
 map.on("click", e => {
   if (lpFired) { lpFired = false; return; }   // 長押しの指を離したときのクリックは無視
@@ -683,6 +687,7 @@ renderMemos();
 /* ---------- メニュー ---------- */
 $("menuBtn").onclick = () => { $("menu").classList.remove("hidden"); renderMuniList(); };
 $("menuClose").onclick = () => $("menu").classList.add("hidden");
+for (const id of ["searchBtn", "measBtn", "uiBtn"]) $(id).addEventListener("click", () => $("menu").classList.add("hidden"));   // 広い画面ではメニューを開いたまま押せる
 function firstNonBase() { const l = map.getStyle().layers.find(x => !x.id.startsWith("b-")); return l ? l.id : undefined; }
 function addBase(k) {
   if (map.getSource("b-" + k)) return;
