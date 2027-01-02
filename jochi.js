@@ -147,7 +147,7 @@
     else if (d.e) { cur = JSON.parse(JSON.stringify(recs[+d.e])); draft(); go("draw"); zoomTo(cur); }
     else if (d.d) { const i = +d.d, o = recs[i]; recs.splice(i, 1); store(); lastEdit = Date.now(); go("list"); say("削除しました", () => { recs.splice(i, 0, o); store(); lastEdit = Date.now(); if (mode === "list" || mode === "home") go(mode); else draw(); }); }
   };
-  function zoomTo(o) { const b = new maplibregl.LngLatBounds(); o.p.forEach(q => b.extend(q)); map.fitBounds(b, { padding: { top: 90, left: 60, right: 60, bottom: el.offsetHeight + 50 }, maxZoom: 20, duration: 500 }); }
+  function zoomTo(o) { const b = new maplibregl.LngLatBounds(); o.p.forEach(q => b.extend(q)); map.fitBounds(b, { padding: WIDE.matches ? { top: 90, left: 430, right: 100, bottom: 60 } : { top: 90, left: 60, right: 60, bottom: el.offsetHeight + 50 }, maxZoom: 20, duration: 500 }); }
 
   /* ---- 指の操作 ---- */
   const near = (pt, r) => { let b = r, k = -1; cur.p.forEach((q, i) => { const s = map.project(q), d = Math.hypot(s.x - pt.x, s.y - pt.y); if (d < b) { b = d; k = i; } }); return k; };

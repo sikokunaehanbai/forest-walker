@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "v0.50";
+const VERSION = "v0.51";
 const $ = id => document.getElementById(id);
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -455,6 +455,12 @@ let lpFired = false;
   el.addEventListener("contextmenu", e => e.preventDefault());
 })();
 
+// パソコンなど横に広い画面では、情報は左の窓に出る。押した場所が窓の下に隠れるときだけ、地図を右へずらす
+const WIDE = matchMedia("(min-width:800px)");
+map.on("click", e => {
+  const x = e.point.x; if (!WIDE.matches || x > 400) return;
+  setTimeout(() => { if (!$("sheet").classList.contains("hidden")) map.panBy([x - 520, 0], { duration: 350 }); }, 30);
+});
 map.on("click", e => {
   if (lpFired) { lpFired = false; return; }   // 長押しの指を離したときのクリックは無視
   if (kmlBusy || (window.FWMeasure && FWMeasure.on())) return;

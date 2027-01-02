@@ -88,7 +88,7 @@
   function hit(pt) {
     if (!on || !usable() || !map.getLayer("yama-fill")) return false;
     const f = map.queryRenderedFeatures(pt, { layers: ["yama-fill"] })[0]; if (!f) return false;
-    const p = f.properties; closeSheet(); selId = p.i; map.setFilter("yama-sel", ["==", ["get", "i"], p.i]);
+    const p = f.properties, at = map.unproject(pt); closeSheet(); selId = p.i; map.setFilter("yama-sel", ["==", ["get", "i"], p.i]);
     const row = (k, v) => v ? `<b>${k}</b><span>${esc(String(v))}</span>` : "";
     $("sheetBody").innerHTML = `<div class="sub">自社の山</div><h2>${esc(p.o + " " + (p.k ? p.k + " " : "") + p.c)}</h2><div class="kv">` +
       row("区分", p.ku) + row("登記の面積", p.ha ? (p.ha >= 0.01 ? (+p.ha).toFixed(2) + " ha" : Math.round(p.ha * 1e4) + " ㎡") : "") + row("地目", p.t) + row("樹種", p.sp) +
@@ -97,7 +97,7 @@
       <div class="act"><button class="alt" id="ymFude">この場所の筆を見る</button></div>`;
     $("sheet").classList.remove("hidden");
     $("ymFude").onclick = () => {
-      const lay = fillLayerIds().filter(i => map.getLayer(i)), q = lay.length ? map.queryRenderedFeatures(pt, { layers: lay })[0] : null;
+      const lay = fillLayerIds().filter(i => map.getLayer(i)), q = lay.length ? map.queryRenderedFeatures(map.project(at), { layers: lay })[0] : null;
       if (q) showParcel(q); else setStatus("この場所の筆は見つかりません。地図を拡大してください", 3000);
     };
     return true;
