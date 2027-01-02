@@ -53,16 +53,20 @@
     $("orthoCount").textContent = orthos.length ? orthos.length + "件" : "";
     box.innerHTML = orthos.length ? "" : '<div class="note">' + (looked ? "まだ入っていません。" : "電波のある場所で開くと、一覧が出ます。") + "</div>";
     for (const f of orthos) {
-      const n = base(f.name), has = FWArea.has(n), old = has && got[n] && got[n] < f.t;
+      const n = base(f.name), has = FWArea.has(n), on = has && FWArea.isOn(n), old = has && got[n] && got[n] < f.t;
       const row = document.createElement("div"); row.className = "muni";
-      const sp = document.createElement("span"); sp.innerHTML = esc(n) + '<small class="md">' + fmtS(f.size) + (old ? " / 新しい写真があります" : has ? " / この携帯に保存ずみ" : "") + "</small>";
-      const add = (t, fn) => { const b = document.createElement("button"); b.textContent = t; b.onclick = fn; row.append(b); };
+      const sp = document.createElement("span"); sp.innerHTML = esc(n) + '<small class="md">' + fmtS(f.size) + (old ? " / 新しい写真があります" : has ? (on ? " / 表示中" : " / 非表示") : "") + "</small>";
+      const add = (t, fn, off) => { const b = document.createElement("button"); b.textContent = t; b.onclick = fn; b.disabled = !!off; row.append(b); };
       row.append(sp);
-      if (has) add("表示", () => { if (!FWArea.show(n)) drawOrtho(); });
+      if (has) {
+        add("表示", () => { if (!FWArea.show(n)) drawOrtho(); });
+        add("非表示", () => { FWArea.set(n, false); setStatus("「" + n + "」を隠しました", 1800); }, !on);
+      }
       if (!has || old) add(old ? "更新" : "読み込む", () => getOrtho(f, n));
       box.append(row);
     }
   }
+  window.fwOrthoDraw = drawOrtho;
   async function getOrtho(f, n) {
     if (!navigator.onLine) { alert("電波のある場所で、もう一度お試しください。"); return; }
     setStatus("オルソ画像を読み込んでいます(" + fmtS(f.size) + ")…", 0);
